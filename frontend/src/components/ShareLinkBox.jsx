@@ -43,8 +43,8 @@ const ShareLinkBox = ({ url }) => {
       </div>
 
       <p className="mt-2 text-xs leading-relaxed text-brand-ink/50">
-        Anyone with this link can download the file. The file is stored on
-        Cloudflare R2 and deleted automatically after {FILE_TTL_DAYS} days.
+        Anyone with this link can download the file. The file is stored securely
+        and deleted automatically after {FILE_TTL_DAYS} days.
       </p>
     </div>
   );

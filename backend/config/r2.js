@@ -27,8 +27,11 @@ export const isR2Configured = () => {
 
 const assertConfig = () => {
   if (!isR2Configured()) {
+    console.error(
+      "File storage is not configured. Add R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY and R2_BUCKET_NAME to backend/.env.",
+    );
     throw new AppError(
-      "Cloudflare R2 storage is not configured. Add R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY and R2_BUCKET_NAME to backend/.env.",
+      "File storage is not configured yet. Please try again later.",
       500,
     );
   }

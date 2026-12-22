@@ -59,7 +59,7 @@ const DeleteModal = ({ isOpen, onClose, onConfirm }) => {
         </h2>
         <p className="mt-1.5 text-sm leading-relaxed text-brand-ink/55">
           Enter the 4-digit delete code. The share link stops working right away
-          and any stored file is removed from Cloudflare R2.
+          and the stored file is removed permanently.
         </p>
 
         <form onSubmit={handleSubmit}>

@@ -9,6 +9,7 @@ import {
   Link2,
   Mail,
   Share2,
+  ShieldCheck,
   Upload,
 } from "lucide-react";
 import BrandLogo from "../components/BrandLogo";
@@ -47,7 +48,7 @@ const FEATURE_MENU = [
   {
     icon: Clock,
     title: "7-day auto-delete",
-    text: "Files are wiped from Cloudflare R2 and our database automatically.",
+    text: "Files are removed from storage and our database automatically.",
     href: "#how-it-works",
     linkLabel: "See how it works",
   },
@@ -57,7 +58,7 @@ const STEPS = [
   {
     icon: Upload,
     title: "Upload your file",
-    text: "Drop any file up to 3 GB. It uploads straight from your browser to Cloudflare R2.",
+    text: "Drop any file up to 3 GB. It uploads straight from your browser to secure storage.",
   },
   {
     icon: Mail,
@@ -67,7 +68,7 @@ const STEPS = [
   {
     icon: Clock,
     title: `Deleted after ${FILE_TTL_DAYS} days`,
-    text: "The file and its link are removed from Cloudflare R2 and our database automatically.",
+    text: "The file and its link are removed from storage and our database automatically.",
   },
 ];
 
@@ -257,8 +258,8 @@ const Home = () => {
                   <p className="max-w-md text-sm leading-relaxed text-white/70 sm:text-base">
                     Skip the sign-up. Upload any file up to{" "}
                     {MAX_FILE_SIZE_LABEL}, then send it by email or share a
-                    link. Stored on Cloudflare R2 and deleted automatically
-                    after {FILE_TTL_DAYS} days.
+                    link. Stored securely and deleted automatically after{" "}
+                    {FILE_TTL_DAYS} days.
                   </p>
                   <a
                     href="#share"
@@ -334,7 +335,7 @@ const Home = () => {
             </span>
             <div>
               <p className="text-[11px] font-bold tracking-wider text-brand-ink/45 uppercase">
-                Stored on R2
+                Storage used
               </p>
               <p className="text-3xl font-extrabold text-brand-ink">
                 {formatFileSize(totalSize)}
@@ -369,7 +370,8 @@ const Home = () => {
                 Your shared files
               </h2>
               <p className="mt-1 text-sm text-brand-ink/55">
-                Send a file by email, copy its share link, or delete it early.
+                Only files uploaded from this browser appear here. Send one by
+                email, copy its share link, or delete it early.
               </p>
             </div>
 
@@ -426,12 +428,22 @@ const Home = () => {
           </div>
         </section>
 
-        <footer className="mt-10 flex flex-col items-center gap-2 text-center">
+        <footer className="mt-10 flex flex-col items-center gap-3 text-center">
           <div className="inline-flex items-center gap-2 rounded-full border border-brand-ink/10 bg-white/70 px-4 py-2 text-xs font-semibold text-brand-ink/60">
-            <HardDrive className="h-3.5 w-3.5 text-brand-violet" />
-            Files stored on Cloudflare R2
+            <ShieldCheck className="h-3.5 w-3.5 text-brand-violet" />
+            Private to this browser
             <span className="text-brand-ink/25">•</span>
             Auto-deleted after {FILE_TTL_DAYS} days
+          </div>
+          <div className="flex items-center gap-2.5">
+            <span className="text-[10px] font-bold tracking-[0.16em] text-brand-ink/35 uppercase">
+              A product of
+            </span>
+            <img
+              src="/brand/mg-world.svg"
+              alt="MG World"
+              className="h-8 w-auto opacity-80"
+            />
           </div>
           <p className="text-xs text-brand-ink/40">
             Share responsibly. Only upload content you have the right to share.

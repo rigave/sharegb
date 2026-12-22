@@ -50,7 +50,7 @@ const useFiles = () => {
       });
       setProgress(100);
       setSuccess(
-        "File uploaded to Cloudflare R2! Send it by email or copy the link.",
+        "File uploaded! Send it by email or copy the link.",
       );
     } catch (error) {
       setProgress(0);
@@ -69,7 +69,7 @@ const useFiles = () => {
       await deleteFile(id, code);
       setFiles((prev) => prev.filter((item) => item._id !== id));
       setLastCreated((prev) => (prev?.item?._id === id ? null : prev));
-      setSuccess("File deleted from Cloudflare R2!");
+      setSuccess("File deleted!");
       return { ok: true };
     } catch (error) {
       const message = getErrorMessage(error, "Delete failed!");

@@ -240,9 +240,9 @@ const ShareWidget = ({
             <p className="mt-0.5 text-xs leading-relaxed text-brand-ink/50">
               {selectedFile
                 ? uploading
-                  ? "Uploading directly to Cloudflare R2 in 64 MB parts"
+                  ? "Uploading securely in 64 MB parts"
                   : completed
-                    ? "Saved to Cloudflare R2 — deleted automatically after 7 days"
+                    ? "Saved securely — deleted automatically after 7 days"
                     : error
                       ? "Not uploaded — fix the issue above and choose the file again"
                       : "Ready to upload"
@@ -269,6 +269,9 @@ const ShareWidget = ({
               ? "Choose another file"
               : "Choose a file"}
         </button>
+        <p className="mt-2.5 text-center text-[11px] font-medium text-brand-ink/45">
+          No account needed · Your files stay private to this browser
+        </p>
       </div>
 
       <input

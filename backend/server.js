@@ -25,8 +25,8 @@ const server = app.listen(PORT, () => {
   );
   console.log(
     isR2Configured()
-      ? "Cloudflare R2 storage is configured"
-      : "WARNING: Cloudflare R2 storage is not configured yet. Add R2_* variables to backend/.env",
+      ? "File storage is configured"
+      : "WARNING: File storage is not configured yet. Add R2_* variables to backend/.env",
   );
 });
 

@@ -153,7 +153,7 @@ const SharePage = () => {
         <p className="mt-5 rounded-xl border border-brand-ink/10 bg-brand-mist/70 px-4 py-3 text-xs leading-relaxed text-brand-ink/60">
           This share link works until {new Date(item.expiresAt).toLocaleString()}
           {daysLeft > 0
-            ? ` — it has ${daysLeft} ${daysLeft === 1 ? "day" : "days"} left. After that, the file is deleted automatically from Cloudflare R2.`
+            ? ` — it has ${daysLeft} ${daysLeft === 1 ? "day" : "days"} left. After that, the file is deleted automatically.`
             : "."}
         </p>
       </div>
@@ -179,9 +179,19 @@ const SharePage = () => {
         </div>
 
         <p className="mt-6 text-center text-xs font-medium text-brand-ink/45">
-          Secure file sharing on Cloudflare R2. Files are deleted automatically
-          after {FILE_TTL_DAYS} days.
+          Secure file sharing. Files are deleted automatically after{" "}
+          {FILE_TTL_DAYS} days.
         </p>
+        <div className="mt-3 flex items-center justify-center gap-2">
+          <span className="text-[10px] font-bold tracking-[0.16em] text-brand-ink/30 uppercase">
+            A product of
+          </span>
+          <img
+            src="/brand/mg-world.svg"
+            alt="MG World"
+            className="h-6 w-auto opacity-80"
+          />
+        </div>
       </div>
     </div>
   );

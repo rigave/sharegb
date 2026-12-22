@@ -22,7 +22,7 @@ const deleteR2Object = async (key) => {
   } catch (error) {
     // DeleteObject is idempotent, so a missing key is already "deleted".
     if (isMissingObject(error)) return true;
-    console.error(`Cloudflare R2 cleanup failed for ${key}:`, error.message);
+    console.error(`File storage cleanup failed for ${key}:`, error.message);
     return false;
   }
 };
@@ -41,7 +41,7 @@ const abortR2Upload = async (key, uploadId) => {
     return true;
   } catch (error) {
     if (isMissingObject(error)) return true;
-    console.error(`Cloudflare R2 abort cleanup failed for ${key}:`, error.message);
+    console.error(`File storage abort cleanup failed for ${key}:`, error.message);
     return false;
   }
 };
@@ -63,7 +63,7 @@ export const deleteExpiredFiles = async () => {
   if (expiredFiles.length > 0) {
     if (!isR2Configured()) {
       console.error(
-        "Cloudflare R2 cleanup skipped: storage credentials are not configured.",
+        "File storage cleanup skipped: storage credentials are not configured.",
       );
     } else {
       for (const file of expiredFiles) {

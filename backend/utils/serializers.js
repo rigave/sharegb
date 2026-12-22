@@ -7,7 +7,6 @@ export const serializeFile = (file, { includeSensitive = false } = {}) => {
   const data = {
     _id: file.id,
     fileName: file.fileName,
-    r2Key: file.r2Key,
     status: file.status,
     fileType: file.fileType,
     mimeType: file.mimeType,

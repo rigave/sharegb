@@ -59,7 +59,7 @@ const ShareResult = ({ share, onDismiss }) => {
 
       <p className="mt-4 rounded-xl border border-brand-ink/10 bg-brand-mist/70 px-4 py-3 text-xs leading-relaxed text-brand-ink/60">
         Keep the 4-digit delete code private. It lets you remove this file from
-        Cloudflare R2 before it is deleted automatically on{" "}
+        storage before it is deleted automatically on{" "}
         {formatDate(item.expiresAt)}.
       </p>
     </section>

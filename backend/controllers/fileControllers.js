@@ -15,6 +15,7 @@ import { getR2Bucket, getR2Client } from "./../config/r2.js";
 import catchAsync from "./../middlewares/catchAsync.js";
 import AppError from "./../middlewares/appError.js";
 import { serializeFile } from "./../utils/serializers.js";
+import { assertFileOwner, getOwnerHash } from "./../utils/owner.js";
 import {
   assertEmailConfigured,
   assertEmailRateLimit,
@@ -82,7 +83,7 @@ const getSafeExtension = (fileName) => {
 const storageError = (action, error) => {
   if (error instanceof AppError) return error;
 
-  console.error(`Cloudflare R2 ${action} failed:`, error);
+  console.error(`File storage ${action} failed:`, error);
 
   if (error?.name === "NoSuchUpload") {
     return new AppError(
@@ -91,10 +92,7 @@ const storageError = (action, error) => {
     );
   }
 
-  return new AppError(
-    `Cloudflare R2 ${action} failed. Please try again.`,
-    502,
-  );
+  return new AppError(`We could not finish the ${action}. Please try again.`, 502);
 };
 
 const findFile = async (id) => {
@@ -142,6 +140,7 @@ export const initiateUpload = catchAsync(async (req, res) => {
   const key = `${R2_PREFIX}/${crypto.randomUUID()}${extension}`;
   const partCount = expectedPartCount(size);
   const deleteCode = Math.floor(1000 + Math.random() * 9000).toString();
+  const ownerHash = getOwnerHash(req);
 
   let uploadId;
 
@@ -170,6 +169,7 @@ export const initiateUpload = catchAsync(async (req, res) => {
         mimeType: normalizedMimeType,
         fileSize: BigInt(size),
         deleteCode,
+        ownerHash,
         expiresAt: new Date(Date.now() + PENDING_UPLOAD_TTL_MS),
       },
       select: { id: true },
@@ -238,6 +238,8 @@ export const completeUpload = catchAsync(async (req, res) => {
   if (file.uploadId !== uploadId || file.r2Key !== key) {
     throw new AppError("Invalid upload session.", 400);
   }
+
+  assertFileOwner(file, req);
 
   const client = getR2Client();
   const bucket = getR2Bucket();
@@ -323,6 +325,8 @@ export const abortUpload = catchAsync(async (req, res) => {
     throw new AppError("Invalid upload session.", 400);
   }
 
+  assertFileOwner(file, req);
+
   try {
     await getR2Client().send(
       new AbortMultipartUploadCommand({
@@ -333,7 +337,7 @@ export const abortUpload = catchAsync(async (req, res) => {
     );
   } catch (error) {
     if (error?.name !== "NoSuchUpload") {
-      console.error("Cloudflare R2 abort upload failed:", error);
+      console.error("File storage abort upload failed:", error);
     }
   }
 
@@ -343,8 +347,18 @@ export const abortUpload = catchAsync(async (req, res) => {
 });
 
 export const getFiles = catchAsync(async (req, res) => {
+  const ownerHash = getOwnerHash(req);
+
+  if (!ownerHash) {
+    return res.status(200).json({
+      status: "success",
+      data: { files: [] },
+    });
+  }
+
   const files = await prisma.file.findMany({
     where: {
+      ownerHash,
       status: "ready",
       expiresAt: { gt: new Date() },
     },
@@ -365,6 +379,7 @@ export const getFile = catchAsync(async (req, res) => {
   if (!file) throw new AppError("File not found!", 404);
 
   assertNotExpired(file);
+  assertFileOwner(file, req);
 
   res.status(200).json({
     status: "success",
@@ -416,6 +431,7 @@ export const emailFile = catchAsync(async (req, res) => {
   if (!file) throw new AppError("File not found!", 404);
 
   assertNotExpired(file);
+  assertFileOwner(file, req);
   assertEmailConfigured();
 
   const recipients = parseRecipients(req.body?.to);
@@ -444,6 +460,7 @@ export const deleteFile = catchAsync(async (req, res) => {
   const file = await findReadyFile(id);
 
   if (!file) throw new AppError("File not found!", 404);
+  assertFileOwner(file, req);
   if (String(code ?? "") !== file.deleteCode)
     throw new AppError("Invalid delete code!", 400);
 

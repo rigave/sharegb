@@ -16,10 +16,14 @@ model File {
   mimeType   String   @default("application/octet-stream") @map("mime_type")
   fileSize   BigInt   @map("file_size")
   deleteCode String   @map("delete_code")
+  // SHA-256 hash of the browser's private owner token. Keeps each browser's
+  // dashboard private without requiring an account.
+  ownerHash  String?  @map("owner_hash")
   expiresAt  DateTime @map("expires_at")
   createdAt  DateTime @default(now()) @map("created_at")
   updatedAt  DateTime @default(now()) @updatedAt @map("updated_at")
 
+  @@index([ownerHash, status, expiresAt])
   @@index([status, expiresAt])
   @@map("files")
 }

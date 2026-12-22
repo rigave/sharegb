@@ -155,7 +155,8 @@ const buildEmailContent = ({ file, message, shareLink, expiryText }) => {
     note,
     "",
     "Shared with ShareGB",
-    `Files stored on Cloudflare R2 · deleted automatically after ${FILE_TTL_DAYS} days`,
+    "A product of MG World",
+    `Files stored securely · deleted automatically after ${FILE_TTL_DAYS} days`,
   );
   const text = textLines.join("\n");
 
@@ -191,7 +192,7 @@ const buildEmailContent = ({ file, message, shareLink, expiryText }) => {
       <tr>
         <td style="padding:0 28px 28px;">
           <p style="margin:0;padding:14px 16px;border-radius:10px;background:#f7f4fc;font-size:13px;line-height:1.6;color:#55514e;">${escapeHtml(note)}</p>
-          <p style="margin:16px 0 0;font-size:12px;line-height:1.6;color:#8a8581;">Files stored on Cloudflare R2 · deleted automatically after ${FILE_TTL_DAYS} days</p>
+          <p style="margin:16px 0 0;font-size:12px;line-height:1.6;color:#8a8581;">Files stored securely · deleted automatically after ${FILE_TTL_DAYS} days<br />A product of MG World</p>
         </td>
       </tr>
     </table>

@@ -27,7 +27,7 @@ export const FILE_TTL_DAYS = 7;
 export const MAX_FILE_SIZE_GB = 3;
 export const MAX_FILE_SIZE_BYTES = MAX_FILE_SIZE_GB * 1024 * 1024 * 1024;
 export const MAX_FILE_SIZE_LABEL = `${MAX_FILE_SIZE_GB} GB`;
-export const UPLOAD_CONCURRENCY = 3;
+export const UPLOAD_CONCURRENCY = 6;
 
 export const shareUrl = (id) => `${APP_URL}/share/${id}`;
 

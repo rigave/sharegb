@@ -1,17 +1,18 @@
 # ShareGB
 
-Upload a large file (up to **3 GB**) and share it with **email** or a **share link**. Files are stored on **Cloudflare R2** and are deleted automatically **7 days** after the upload completes.
+Upload a large file (up to **3 GB**) and share it with **email** or a **share link**. Files are stored on **Cloudflare R2** and are deleted automatically **7 days** after the upload completes. The dashboard is **private to each browser** without requiring an account.
 
 ## Features
 
 - **Any file type** (design files, video, archives, documents, etc.) up to **3 GB**
 - **Share by email**: send the download link to up to 5 recipients from the app (via Resend), or open your own email app with a ready-made message
 - **Share by link**: copy the file's ShareGB link and send it anywhere
-- **Direct browser -> Cloudflare R2 multipart uploads** (64 MB parts, 3 parallel parts). Large files never pass through the Node server, and upload progress is shown in the UI.
+- **Direct browser -> Cloudflare R2 multipart uploads** (64 MB parts, 6 parallel parts with automatic retries). Large files never pass through the Node server, and upload progress is shown in the UI.
+- **Private per-browser dashboard**: a random owner token is stored in `localStorage` and sent as `X-Owner-Token`; the API stores only its SHA-256 hash on each file and lists only that browser's uploads. No account or Google login is required. Clearing site data or switching browsers hides that dashboard list (share links keep working).
 - **Presigned R2 downloads** with the original file name and MIME type
 - **Automatic 7-day expiry**: an hourly cleanup job deletes expired R2 objects and PostgreSQL rows. Abandoned multipart uploads are aborted after 12 hours.
-- **4-digit delete code** to remove a file before it expires
-- UI themed with the ShareGB brand palette (`#FFE04B`, `#F7F4FC`, `#33312F`, `#9B7DF0`, `#665CEB`)
+- **4-digit delete code** to remove a file before it expires (the browser owner token is also required for owned files)
+- UI themed with the ShareGB brand palette (`#FFE04B`, `#F7F4FC`, `#33312F`, `#9B7DF0`, `#665CEB`), plus the MG World parent-brand logo and favicon
 
 ## Architecture
 
@@ -23,7 +24,9 @@ Upload a large file (up to **3 GB**) and share it with **email** or a **share li
 | File storage | Cloudflare R2 (S3-compatible) | Cloudflare |
 | Email delivery (optional) | Resend HTTP API | Resend |
 
-The browser asks the API to start a multipart upload, receives presigned R2 part URLs, uploads the file parts **directly to R2**, and then asks the API to complete the upload. Downloads go through a short-lived 302 redirect to a presigned R2 URL. Emails are sent by the backend through Resend (or composed in the user's email app via `mailto:` when email delivery is not configured).
+The browser asks the API to start a multipart upload, receives presigned R2 part URLs, uploads the file parts **directly to R2** in parallel, and then asks the API to complete the upload. Downloads go through a short-lived 302 redirect to a presigned R2 URL. Emails are sent by the backend through Resend (or composed in the user's email app via `mailto:` when email delivery is not configured).
+
+Dashboard ownership is anonymous: `frontend/src/utils/ownerToken.js` generates a 256-bit token per browser, `frontend/src/services/fileServices.js` sends it on every API request, and `backend/utils/owner.js` hashes it for database storage. Files uploaded before this migration have no owner hash, so they stay reachable by their share links but do not appear in any dashboard.
 
 Prisma manages the PostgreSQL schema and migrations:
 
@@ -302,8 +305,8 @@ This guarantees storage is cleaned up even while the backend instance is asleep.
 3. Send the file by email (if `RESEND_API_KEY` is configured) or click **Open email app** and confirm the message contains the `/share/<id>` link.
 4. Copy the share link, open it in an incognito window, and download the file. The downloaded file name, size, and type should match.
 5. Refresh a `/share/<id>` page directly; Vercel should serve the app instead of a 404.
-6. From **My files**, use the mail icon to reopen the share/email dialog, the link icon to copy the link, and the trash icon to test deletion with a wrong code (rejected inline) and the correct code (removed from R2 and the dashboard).
-7. Check Render logs for `Connected successfully: PostgreSQL via Prisma` and `Cloudflare R2 storage is configured`.
+6. From **My files**, use the mail icon to reopen the share/email dialog, the link icon to copy the link, and the trash icon to test deletion with a wrong code (rejected inline) and the correct code (removed from storage and the dashboard). Open the site in an incognito window and confirm its dashboard is empty, proving uploads are private per browser.
+7. Check Render logs for `Connected successfully: PostgreSQL via Prisma` and `File storage is configured`.
 8. In your PostgreSQL dashboard (or `npx prisma studio` locally against the production URL), confirm the `files` table exists and rows appear/disappear as you share and delete.
 9. Upload a large file (for example the ~400 MB `10 x 20.psd`) to confirm multipart uploads beyond several parts work in production.
 
@@ -311,7 +314,7 @@ This guarantees storage is cleaned up even while the backend instance is asleep.
 
 | Symptom | Likely cause | Fix |
 | --- | --- | --- |
-| Upload fails at 0% with "Upload failed while sending to Cloudflare R2" / CORS error | R2 bucket CORS missing the exact frontend origin, `PUT`, `Content-Type`, or `ETag` exposure | Run `npm run r2:cors -- https://YOUR-PROJECT.vercel.app` (Admin token) or paste the JSON from [R2 CORS](#r2-cors-required-for-browser-uploads) in the Cloudflare dashboard, wait ~30s, refresh, and retry |
+| Upload fails at 0% with "Upload failed while sending the file" / CORS error | R2 bucket CORS missing the exact frontend origin, `PUT`, `Content-Type`, or `ETag` exposure | Run `npm run r2:cors -- https://YOUR-PROJECT.vercel.app` (Admin token) or paste the JSON from [R2 CORS](#r2-cors-required-for-browser-uploads) in the Cloudflare dashboard, wait ~30s, refresh, and retry |
 | `npm run r2:cors` returns `AccessDenied` (403) | R2 token only has Object Read & Write | Create/use an R2 token with Admin Read & Write, or use Option B (dashboard) |
 | Render logs `DB connection failed` / `P1000` / `P1001` | Wrong `DATABASE_URL`, wrong password encoding, missing SSL, or suspended database | Copy the connection string again, percent-encode the password, include `sslmode=require` if required, and confirm the database is running |
 | Render logs `Environment variable not found: DATABASE_URL` or `DATABASE_URL is not set` | `DATABASE_URL` missing in Render | Add it in Render's Environment tab and redeploy |
@@ -321,7 +324,8 @@ This guarantees storage is cleaned up even while the backend instance is asleep.
 | Email fails with 502 / Resend rejects the message | Sender not verified, or using `onboarding@resend.dev` to mail someone other than the account owner | Verify a domain in Resend and set `EMAIL_FROM` to an address on it |
 | Link in email points to `localhost` or the wrong domain | `FRONTEND_URL` missing or stale | Set `FRONTEND_URL` to the public Vercel/custom origin (no trailing slash) and redeploy; links copied in the UI come from `VITE_APP_URL` or the browser origin |
 | UI calls `localhost:5000` in production or browser shows a mixed-content/network error | `VITE_API_URL` missing or set to localhost at build time | Set `VITE_API_URL=https://<render-service>.onrender.com/api` in Vercel and redeploy |
-| Upload API returns `Cloudflare R2 ... failed` / `R2 storage is not configured` | Wrong R2 env vars or token permissions | Check `R2_ACCOUNT_ID`, key pair, bucket name, and that the token has Object Read & Write for the bucket; redeploy |
+| Upload API returns "We could not finish..." / "File storage is not configured yet" | Wrong R2 env vars or token permissions | Check `R2_ACCOUNT_ID`, key pair, bucket name, and that the token has Object Read & Write for the bucket; redeploy |
+| Dashboard shows no files after switching browsers, using incognito, or clearing site data | The dashboard is tied to this browser's private owner token in `localStorage` | Open the dashboard in the original browser/profile, or use the file's share link (share links are not tied to the dashboard). Files uploaded before the owner migration also do not appear in any dashboard. |
 | Share links point to the wrong domain | `VITE_APP_URL` is stale | Update it to the final Vercel/custom domain and redeploy, or unset it |
 | Refreshing `/share/<id>` gives 404 | SPA rewrite missing | Keep `frontend/vercel.json` and Root Directory `frontend`; redeploy without overriding rewrites |
 | First request after inactivity is slow | Render free instance spun down | Wait for the instance to wake (can take up to a minute); use a paid instance or a keep-alive ping if needed |
