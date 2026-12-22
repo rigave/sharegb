@@ -1,8 +1,7 @@
-import mongoose from "mongoose";
-import File from "../models/file.js";
-import Link from "../models/link.js";
+import prisma from "../config/prisma.js";
 import catchAsync from "../middlewares/catchAsync.js";
 import AppError from "../middlewares/appError.js";
+import { serializeFile, serializeLink } from "../utils/serializers.js";
 
 /**
  * Resolves a share id to either a ready file or a shared link.
@@ -11,13 +10,13 @@ import AppError from "../middlewares/appError.js";
 export const getSharedItem = catchAsync(async (req, res) => {
   const { id } = req.params;
 
-  if (!mongoose.isValidObjectId(id)) {
+  if (typeof id !== "string" || !id) {
     throw new AppError("Share link not found.", 404);
   }
 
-  const now = new Date();
-  const file = await File.findById(id);
-  const link = file ? null : await Link.findById(id);
+  const now = Date.now();
+  const file = await prisma.file.findUnique({ where: { id } });
+  const link = file ? null : await prisma.link.findUnique({ where: { id } });
 
   if (!file && !link) {
     throw new AppError("Share link not found.", 404);
@@ -28,35 +27,28 @@ export const getSharedItem = catchAsync(async (req, res) => {
       throw new AppError("Share link not found.", 404);
     }
 
-    if (new Date(file.expiresAt) <= now) {
+    if (file.expiresAt.getTime() <= now) {
       throw new AppError("This share link has expired.", 410);
     }
-
-    const item = file.toObject();
-    delete item.deleteCode;
-    delete item.uploadId;
 
     return res.status(200).json({
       status: "success",
       data: {
         kind: "file",
-        item,
+        item: serializeFile(file),
       },
     });
   }
 
-  if (new Date(link.expiresAt) <= now) {
+  if (link.expiresAt.getTime() <= now) {
     throw new AppError("This share link has expired.", 410);
   }
-
-  const item = link.toObject();
-  delete item.deleteCode;
 
   res.status(200).json({
     status: "success",
     data: {
       kind: "link",
-      item,
+      item: serializeLink(link),
     },
   });
 });

@@ -10,7 +10,9 @@ services:
     envVars:
       - key: NODE_ENV
         value: production
-      - key: MONGODB_URI
+      # Use a persistent PostgreSQL database (Neon, Supabase, or paid Render Postgres).
+      # Free Render Postgres databases expire after 30 days.
+      - key: DATABASE_URL
         sync: false
       - key: R2_ACCOUNT_ID
         sync: false

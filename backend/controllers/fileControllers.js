@@ -1,6 +1,5 @@
 import path from "node:path";
 import crypto from "node:crypto";
-import mongoose from "mongoose";
 import {
   AbortMultipartUploadCommand,
   CompleteMultipartUploadCommand,
@@ -11,10 +10,11 @@ import {
   UploadPartCommand,
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
-import File from "./../models/file.js";
+import prisma from "./../config/prisma.js";
 import { getR2Bucket, getR2Client } from "./../config/r2.js";
 import catchAsync from "./../middlewares/catchAsync.js";
 import AppError from "./../middlewares/appError.js";
+import { serializeFile } from "./../utils/serializers.js";
 import {
   ARCHIVE_EXTENSIONS,
   DESIGN_EXTENSIONS,
@@ -90,8 +90,8 @@ const storageError = (action, error) => {
 };
 
 const findFile = async (id) => {
-  if (!mongoose.isValidObjectId(id)) return null;
-  return File.findById(id);
+  if (typeof id !== "string" || !id) return null;
+  return prisma.file.findUnique({ where: { id } });
 };
 
 const findReadyFile = async (id) => {
@@ -101,13 +101,13 @@ const findReadyFile = async (id) => {
 };
 
 const assertNotExpired = (file) => {
-  if (new Date(file.expiresAt) <= new Date()) {
+  if (file.expiresAt.getTime() <= Date.now()) {
     throw new AppError("This share link has expired.", 410);
   }
 };
 
 const expectedPartCount = (fileSize) =>
-  Math.max(1, Math.ceil(fileSize / R2_PART_SIZE_BYTES));
+  Math.max(1, Math.ceil(Number(fileSize) / R2_PART_SIZE_BYTES));
 
 export const initiateUpload = catchAsync(async (req, res) => {
   const { fileName, fileSize, mimeType } = req.body ?? {};
@@ -152,16 +152,19 @@ export const initiateUpload = catchAsync(async (req, res) => {
       throw new Error("R2 did not return a multipart upload id.");
     }
 
-    const file = await File.create({
-      fileName: originalName,
-      r2Key: key,
-      uploadId,
-      status: "pending",
-      fileType,
-      mimeType: normalizedMimeType,
-      fileSize: size,
-      deleteCode,
-      expiresAt: new Date(Date.now() + PENDING_UPLOAD_TTL_MS),
+    const file = await prisma.file.create({
+      data: {
+        fileName: originalName,
+        r2Key: key,
+        uploadId,
+        status: "pending",
+        fileType,
+        mimeType: normalizedMimeType,
+        fileSize: BigInt(size),
+        deleteCode,
+        expiresAt: new Date(Date.now() + PENDING_UPLOAD_TTL_MS),
+      },
+      select: { id: true },
     });
 
     const partUrls = await Promise.all(
@@ -186,7 +189,7 @@ export const initiateUpload = catchAsync(async (req, res) => {
     res.status(201).json({
       status: "success",
       data: {
-        fileId: file._id,
+        fileId: file.id,
         key,
         uploadId,
         partSize: R2_PART_SIZE_BYTES,
@@ -207,7 +210,9 @@ export const initiateUpload = catchAsync(async (req, res) => {
         .catch(() => {});
     }
 
-    await File.deleteOne({ r2Key: key, status: "pending" }).catch(() => {});
+    await prisma.file
+      .deleteMany({ where: { r2Key: key, status: "pending" } })
+      .catch(() => {});
 
     throw storageError("upload start", error);
   }
@@ -280,18 +285,20 @@ export const completeUpload = catchAsync(async (req, res) => {
     throw storageError("upload completion", error);
   }
 
-  file.status = "ready";
-  file.uploadId = null;
-  file.expiresAt = new Date(
-    Date.now() + FILE_TTL_DAYS * 24 * 60 * 60 * 1000,
-  );
-  await file.save();
+  const updated = await prisma.file.update({
+    where: { id: file.id },
+    data: {
+      status: "ready",
+      uploadId: null,
+      expiresAt: new Date(Date.now() + FILE_TTL_DAYS * 24 * 60 * 60 * 1000),
+    },
+  });
 
   res.status(201).json({
     status: "success",
     data: {
-      file: file.toObject(),
-      deleteCode: file.deleteCode,
+      file: serializeFile(updated, { includeSensitive: true }),
+      deleteCode: updated.deleteCode,
     },
   });
 });
@@ -322,23 +329,24 @@ export const abortUpload = catchAsync(async (req, res) => {
     }
   }
 
-  await file.deleteOne();
+  await prisma.file.deleteMany({ where: { id: file.id } });
 
   res.status(204).end();
 });
 
 export const getFiles = catchAsync(async (req, res) => {
-  const files = await File.find({
-    status: "ready",
-    expiresAt: { $gt: new Date() },
-  })
-    .sort({ createdAt: -1 })
-    .select("-deleteCode -uploadId");
+  const files = await prisma.file.findMany({
+    where: {
+      status: "ready",
+      expiresAt: { gt: new Date() },
+    },
+    orderBy: { createdAt: "desc" },
+  });
 
   res.status(200).json({
     status: "success",
     data: {
-      files,
+      files: files.map((file) => serializeFile(file)),
     },
   });
 });
@@ -350,14 +358,10 @@ export const getFile = catchAsync(async (req, res) => {
 
   assertNotExpired(file);
 
-  const safeFile = file.toObject();
-  delete safeFile.deleteCode;
-  delete safeFile.uploadId;
-
   res.status(200).json({
     status: "success",
     data: {
-      file: safeFile,
+      file: serializeFile(file),
     },
   });
 });
@@ -419,7 +423,7 @@ export const deleteFile = catchAsync(async (req, res) => {
     throw storageError("file deletion", error);
   }
 
-  await file.deleteOne();
+  await prisma.file.deleteMany({ where: { id: file.id } });
 
   res.status(204).end();
 });

@@ -1,8 +1,8 @@
-import mongoose from "mongoose";
-import Link from "../models/link.js";
+import prisma from "../config/prisma.js";
 import catchAsync from "../middlewares/catchAsync.js";
 import AppError from "../middlewares/appError.js";
 import { FILE_TTL_DAYS } from "../config/constants.js";
+import { serializeLink } from "../utils/serializers.js";
 
 const normalizeUrl = (raw) => {
   let value = String(raw ?? "").trim();
@@ -60,59 +60,61 @@ const cleanTitle = (raw, parsed) => {
   return parsed.hostname.replace(/^www\./i, "") || "Shared link";
 };
 
+const findLink = async (id) => {
+  if (typeof id !== "string" || !id) return null;
+  return prisma.link.findUnique({ where: { id } });
+};
+
 export const createLink = catchAsync(async (req, res) => {
   const { url, title } = req.body ?? {};
   const parsed = normalizeUrl(url);
   const deleteCode = Math.floor(1000 + Math.random() * 9000).toString();
 
-  const link = await Link.create({
-    url: parsed.toString(),
-    title: cleanTitle(title, parsed),
-    host: parsed.hostname.replace(/^www\./i, ""),
-    deleteCode,
-    expiresAt: new Date(Date.now() + FILE_TTL_DAYS * 24 * 60 * 60 * 1000),
+  const link = await prisma.link.create({
+    data: {
+      url: parsed.toString(),
+      title: cleanTitle(title, parsed),
+      host: parsed.hostname.replace(/^www\./i, ""),
+      deleteCode,
+      expiresAt: new Date(Date.now() + FILE_TTL_DAYS * 24 * 60 * 60 * 1000),
+    },
   });
 
   res.status(201).json({
     status: "success",
     data: {
-      link: link.toObject(),
+      link: serializeLink(link, { includeSensitive: true }),
       deleteCode,
     },
   });
 });
 
 export const getLinks = catchAsync(async (req, res) => {
-  const links = await Link.find({ expiresAt: { $gt: new Date() } })
-    .sort({ createdAt: -1 })
-    .select("-deleteCode");
+  const links = await prisma.link.findMany({
+    where: { expiresAt: { gt: new Date() } },
+    orderBy: { createdAt: "desc" },
+  });
 
   res.status(200).json({
     status: "success",
     data: {
-      links,
+      links: links.map((link) => serializeLink(link)),
     },
   });
 });
 
 export const getLink = catchAsync(async (req, res) => {
-  const { id } = req.params;
-
-  if (!mongoose.isValidObjectId(id)) {
-    throw new AppError("Share link not found.", 404);
-  }
-
-  const link = await Link.findById(id).select("-deleteCode");
+  const link = await findLink(req.params.id);
 
   if (!link) throw new AppError("Share link not found.", 404);
-  if (new Date(link.expiresAt) <= new Date()) {
+  if (link.expiresAt.getTime() <= Date.now()) {
     throw new AppError("This share link has expired.", 410);
   }
 
   res.status(200).json({
     status: "success",
     data: {
-      link,
+      link: serializeLink(link),
     },
   });
 });
@@ -121,18 +123,14 @@ export const deleteLink = catchAsync(async (req, res) => {
   const { id } = req.params;
   const { code } = req.body ?? {};
 
-  if (!mongoose.isValidObjectId(id)) {
-    throw new AppError("Share link not found.", 404);
-  }
-
-  const link = await Link.findById(id);
+  const link = await findLink(id);
 
   if (!link) throw new AppError("Share link not found.", 404);
   if (String(code ?? "") !== link.deleteCode) {
     throw new AppError("Invalid delete code!", 400);
   }
 
-  await link.deleteOne();
+  await prisma.link.deleteMany({ where: { id: link.id } });
 
   res.status(204).end();
 });

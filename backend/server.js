@@ -8,7 +8,7 @@ process.on("uncaughtException", (err) => {
 });
 
 import app from "./app.js";
-import connectDB from "./config/db.js";
+import connectDB, { disconnectDB } from "./config/db.js";
 import { startCleanupJob } from "./services/cleanupExpiredFiles.js";
 import { FILE_TTL_DAYS, MAX_FILE_SIZE_GB } from "./config/constants.js";
 import { isR2Configured } from "./config/r2.js";
@@ -40,3 +40,15 @@ process.on("unhandledRejection", (err) => {
     process.exit(1);
   });
 });
+
+const shutdown = (signal) => {
+  console.log(`${signal} received. Shutting down gracefully..`);
+
+  server.close(async () => {
+    await disconnectDB().catch(() => {});
+    process.exit(0);
+  });
+};
+
+process.on("SIGTERM", () => shutdown("SIGTERM"));
+process.on("SIGINT", () => shutdown("SIGINT"));

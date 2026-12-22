@@ -1,0 +1,39 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model File {
+  id         String   @id @default(cuid())
+  fileName   String   @map("file_name")
+  r2Key      String   @unique @map("r2_key")
+  uploadId   String?  @map("upload_id")
+  status     String   @default("ready")
+  fileType   String   @map("file_type")
+  mimeType   String   @default("application/octet-stream") @map("mime_type")
+  fileSize   BigInt   @map("file_size")
+  deleteCode String   @map("delete_code")
+  expiresAt  DateTime @map("expires_at")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at")
+
+  @@index([status, expiresAt])
+  @@map("files")
+}
+
+model Link {
+  id         String   @id @default(cuid())
+  url        String
+  title      String
+  host       String
+  deleteCode String   @map("delete_code")
+  expiresAt  DateTime @map("expires_at")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at")
+
+  @@index([expiresAt])
+  @@map("links")
+}

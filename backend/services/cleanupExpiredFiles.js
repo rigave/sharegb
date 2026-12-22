@@ -2,12 +2,13 @@ import {
   AbortMultipartUploadCommand,
   DeleteObjectCommand,
 } from "@aws-sdk/client-s3";
-import File from "../models/file.js";
-import Link from "../models/link.js";
+import prisma from "../config/prisma.js";
 import { getR2Bucket, getR2Client, isR2Configured } from "../config/r2.js";
 
 const isMissingObject = (error) =>
-  error?.name === "NoSuchKey" || error?.name === "NoSuchUpload" || error?.$metadata?.httpStatusCode === 404;
+  error?.name === "NoSuchKey" ||
+  error?.name === "NoSuchUpload" ||
+  error?.$metadata?.httpStatusCode === 404;
 
 const deleteR2Object = async (key) => {
   try {
@@ -47,19 +48,17 @@ const abortR2Upload = async (key, uploadId) => {
 
 /**
  * Runs hourly:
- *  - ready files past their 7-day expiry: delete the R2 object, then the DB record
- *  - abandoned pending multipart uploads: abort the upload, then delete the DB record
- *  - shared links past their 7-day expiry: delete the DB record
+ *  - ready files past their 7-day expiry: delete the R2 object, then the DB row
+ *  - abandoned pending multipart uploads: abort the upload, then delete the DB row
+ *  - shared links past their 7-day expiry: delete the DB row
  */
 export const deleteExpiredFiles = async () => {
   const now = new Date();
   let deletedFiles = 0;
   let deletedPending = 0;
-  let deletedLinks = 0;
 
-  const expiredFiles = await File.find({
-    status: "ready",
-    expiresAt: { $lte: now },
+  const expiredFiles = await prisma.file.findMany({
+    where: { status: "ready", expiresAt: { lte: now } },
   });
 
   if (expiredFiles.length > 0) {
@@ -72,15 +71,14 @@ export const deleteExpiredFiles = async () => {
         const removed = await deleteR2Object(file.r2Key);
         if (!removed) continue;
 
-        await file.deleteOne();
+        await prisma.file.deleteMany({ where: { id: file.id } });
         deletedFiles += 1;
       }
     }
   }
 
-  const staleUploads = await File.find({
-    status: "pending",
-    expiresAt: { $lte: now },
+  const staleUploads = await prisma.file.findMany({
+    where: { status: "pending", expiresAt: { lte: now } },
   });
 
   if (staleUploads.length > 0) {
@@ -90,13 +88,15 @@ export const deleteExpiredFiles = async () => {
         if (!aborted) continue;
       }
 
-      await file.deleteOne();
+      await prisma.file.deleteMany({ where: { id: file.id } });
       deletedPending += 1;
     }
   }
 
-  const linkResult = await Link.deleteMany({ expiresAt: { $lte: now } });
-  deletedLinks = linkResult.deletedCount ?? 0;
+  const linkResult = await prisma.link.deleteMany({
+    where: { expiresAt: { lte: now } },
+  });
+  const deletedLinks = linkResult.count ?? 0;
 
   if (deletedFiles + deletedPending + deletedLinks > 0) {
     console.log(
