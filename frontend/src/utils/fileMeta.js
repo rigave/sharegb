@@ -27,10 +27,6 @@ const TYPE_META = {
     label: "Video",
     badge: "border-brand-violet/30 bg-brand-violet/15 text-brand-violet-dark",
   },
-  link: {
-    label: "Link",
-    badge: "border-brand-violet/30 bg-brand-lavender/20 text-brand-violet-dark",
-  },
   other: {
     label: "File",
     badge: "border-brand-ink/15 bg-brand-mist text-brand-ink/70",

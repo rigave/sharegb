@@ -1,17 +1,16 @@
 import { Clock, X } from "lucide-react";
 import ShareLinkBox from "./ShareLinkBox";
+import EmailShareForm from "./EmailShareForm";
 import FileInfo from "./FileInfo";
-import LinkInfo from "./LinkInfo";
 import { shareUrl } from "../config";
 import { formatDate, getDaysLeft, getTypeMeta } from "../utils/fileMeta";
 
 const ShareResult = ({ share, onDismiss }) => {
   if (!share?.item) return null;
 
-  const { kind, item } = share;
-  const isLink = kind === "link";
+  const { item } = share;
   const daysLeft = getDaysLeft(item.expiresAt);
-  const meta = getTypeMeta(isLink ? "link" : item.fileType);
+  const meta = getTypeMeta(item.fileType);
 
   return (
     <section className="relative overflow-hidden rounded-2xl border border-brand-ink/5 bg-white p-6 shadow-[0_26px_60px_-40px_rgba(51,49,47,0.45)] sm:p-7">
@@ -20,15 +19,14 @@ const ShareResult = ({ share, onDismiss }) => {
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <p className="text-xs font-bold tracking-[0.18em] text-brand-violet uppercase">
-            Ready to share
+            Upload complete
           </p>
           <h2 className="mt-1.5 text-2xl font-extrabold tracking-tight text-brand-ink">
-            {isLink ? "Your link is ready" : "Your file is live"}
+            Your file is ready to share
           </h2>
           <p className="mt-1 text-sm text-brand-ink/55">
-            {isLink
-              ? `Send this ShareGB link to anyone who should open ${item.host}.`
-              : `Send the link below to anyone who needs this ${meta.label.toLowerCase()}.`}
+            Send this {meta.label.toLowerCase()} by email or copy the share link.
+            Anyone with the link can download it.
           </p>
         </div>
 
@@ -53,17 +51,16 @@ const ShareResult = ({ share, onDismiss }) => {
 
       <ShareLinkBox url={shareUrl(item._id)} />
 
+      <EmailShareForm file={item} />
+
       <div className="mt-6">
-        {isLink ? (
-          <LinkInfo link={item} showDeleteCode />
-        ) : (
-          <FileInfo file={item} showDeleteCode />
-        )}
+        <FileInfo file={item} showDeleteCode />
       </div>
 
       <p className="mt-4 rounded-xl border border-brand-ink/10 bg-brand-mist/70 px-4 py-3 text-xs leading-relaxed text-brand-ink/60">
-        Keep the 4-digit delete code private. It lets you remove this{" "}
-        {isLink ? "link" : "file"} before {formatDate(item.expiresAt)}.
+        Keep the 4-digit delete code private. It lets you remove this file from
+        Cloudflare R2 before it is deleted automatically on{" "}
+        {formatDate(item.expiresAt)}.
       </p>
     </section>
   );

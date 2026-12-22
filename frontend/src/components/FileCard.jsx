@@ -1,4 +1,4 @@
-import { Check, Copy, Download, Trash } from "lucide-react";
+import { Check, Copy, Download, Mail, Trash } from "lucide-react";
 import { downloadUrl, shareUrl } from "../config";
 import useCopy from "../hooks/useCopy";
 import {
@@ -10,7 +10,7 @@ import {
 } from "../utils/fileMeta";
 import formatFileSize from "../utils/formatFileSize";
 
-const FileCard = ({ file, openModal }) => {
+const FileCard = ({ file, openModal, onEmail }) => {
   const meta = getTypeMeta(file.fileType);
   const extension = getExtension(file.fileName).toUpperCase();
   const daysLeft = getDaysLeft(file.expiresAt);
@@ -64,6 +64,15 @@ const FileCard = ({ file, openModal }) => {
       <div className="col-span-6 flex justify-end gap-2 md:col-span-2">
         <button
           type="button"
+          onClick={() => onEmail?.(file)}
+          title="Send by email"
+          aria-label="Send file by email"
+          className="cursor-pointer rounded-full border border-brand-ink/15 p-2.5 text-brand-ink transition hover:border-brand-violet hover:bg-brand-violet hover:text-white">
+          <Mail className="h-4 w-4" />
+        </button>
+
+        <button
+          type="button"
           onClick={handleCopy}
           title={copied ? "Link copied" : "Copy share link"}
           aria-label="Copy share link"
@@ -89,7 +98,7 @@ const FileCard = ({ file, openModal }) => {
 
         <button
           type="button"
-          onClick={() => openModal("file", file._id)}
+          onClick={() => openModal(file._id)}
           title="Delete file"
           aria-label="Delete file"
           className="cursor-pointer rounded-full border border-red-200 p-2.5 text-red-500 transition hover:border-red-500 hover:bg-red-50">

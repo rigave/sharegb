@@ -16,6 +16,14 @@ import catchAsync from "./../middlewares/catchAsync.js";
 import AppError from "./../middlewares/appError.js";
 import { serializeFile } from "./../utils/serializers.js";
 import {
+  assertEmailConfigured,
+  assertEmailRateLimit,
+  cleanEmailMessage,
+  getFrontendBaseUrl,
+  parseRecipients,
+  sendFileShareEmail,
+} from "./../services/emailService.js";
+import {
   ARCHIVE_EXTENSIONS,
   DESIGN_EXTENSIONS,
   DOC_EXTENSIONS,
@@ -400,6 +408,33 @@ export const downloadFile = catchAsync(async (req, res) => {
 
   res.setHeader("Cache-Control", "private, no-store");
   res.redirect(302, url);
+});
+
+export const emailFile = catchAsync(async (req, res) => {
+  const file = await findReadyFile(req.params.id);
+
+  if (!file) throw new AppError("File not found!", 404);
+
+  assertNotExpired(file);
+  assertEmailConfigured();
+
+  const recipients = parseRecipients(req.body?.to);
+  const message = cleanEmailMessage(req.body?.message);
+  const rateLimitKey = req.ip || req.socket?.remoteAddress || "unknown";
+
+  assertEmailRateLimit(rateLimitKey);
+
+  const shareLink = `${getFrontendBaseUrl(req)}/share/${encodeURIComponent(file.id)}`;
+
+  await sendFileShareEmail({ file, recipients, message, shareLink });
+
+  res.status(200).json({
+    status: "success",
+    data: {
+      sentTo: recipients,
+      count: recipients.length,
+    },
+  });
 });
 
 export const deleteFile = catchAsync(async (req, res) => {

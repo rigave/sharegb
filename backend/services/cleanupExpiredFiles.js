@@ -50,7 +50,6 @@ const abortR2Upload = async (key, uploadId) => {
  * Runs hourly:
  *  - ready files past their 7-day expiry: delete the R2 object, then the DB row
  *  - abandoned pending multipart uploads: abort the upload, then delete the DB row
- *  - shared links past their 7-day expiry: delete the DB row
  */
 export const deleteExpiredFiles = async () => {
   const now = new Date();
@@ -93,21 +92,15 @@ export const deleteExpiredFiles = async () => {
     }
   }
 
-  const linkResult = await prisma.link.deleteMany({
-    where: { expiresAt: { lte: now } },
-  });
-  const deletedLinks = linkResult.count ?? 0;
-
-  if (deletedFiles + deletedPending + deletedLinks > 0) {
+  if (deletedFiles + deletedPending > 0) {
     console.log(
-      `Cleanup removed ${deletedFiles} expired file(s), ${deletedPending} abandoned upload(s) and ${deletedLinks} expired link(s)`,
+      `Cleanup removed ${deletedFiles} expired file(s) and ${deletedPending} abandoned upload(s)`,
     );
   }
 
   return {
     files: deletedFiles,
     pendingUploads: deletedPending,
-    links: deletedLinks,
   };
 };
 

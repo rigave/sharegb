@@ -5,13 +5,10 @@ import {
   ArrowLeft,
   Clock,
   Download,
-  ExternalLink,
-  Link2,
   Share2,
 } from "lucide-react";
 import BrandLogo from "../components/BrandLogo";
 import FileInfo from "../components/FileInfo";
-import LinkInfo from "../components/LinkInfo";
 import ShareLinkBox from "../components/ShareLinkBox";
 import { getSharedItem } from "../services/fileServices";
 import { downloadUrl, FILE_TTL_DAYS, shareUrl } from "../config";
@@ -64,7 +61,7 @@ const SharePage = () => {
         <div className="flex flex-col items-center px-6 py-20">
           <div className="loader w-8" />
           <p className="mt-6 text-sm font-medium text-brand-ink/50">
-            Loading shared item…
+            Loading shared file…
           </p>
         </div>
       );
@@ -78,7 +75,7 @@ const SharePage = () => {
           </span>
           <h2 className="mt-5 text-2xl font-extrabold tracking-tight text-brand-ink">
             {error.status === 410
-              ? "This share link has expired"
+              ? "This file has expired"
               : error.status === 404
                 ? "Share link not found"
                 : "Share link unavailable"}
@@ -86,7 +83,7 @@ const SharePage = () => {
           <p className="mt-2 max-w-md text-sm leading-relaxed text-brand-ink/55">
             {error.message}
             {error.status === 410 &&
-              ` Files and links are automatically deleted ${FILE_TTL_DAYS} days after they are shared.`}
+              ` Files are automatically deleted ${FILE_TTL_DAYS} days after they are uploaded.`}
           </p>
           <Link
             to="/"
@@ -98,73 +95,10 @@ const SharePage = () => {
       );
     }
 
-    if (!share?.item) return null;
+    const item = share?.item;
+    if (!item) return null;
 
-    const { kind, item } = share;
     const daysLeft = getDaysLeft(item.expiresAt);
-    const expiryPill = (
-      <span
-        className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold ${
-          daysLeft <= 1
-            ? "bg-brand-yellow text-brand-ink"
-            : "bg-brand-lavender/20 text-brand-violet-dark"
-        }`}>
-        <Clock className="h-3.5 w-3.5" />
-        {formatExpiry(item.expiresAt)}
-      </span>
-    );
-
-    if (kind === "link") {
-      return (
-        <div className="p-6 sm:p-8">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div className="flex min-w-0 items-center gap-4">
-              <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-brand-yellow text-brand-ink">
-                <Link2 className="h-7 w-7" />
-              </div>
-
-              <div className="min-w-0">
-                <p className="text-[11px] font-extrabold tracking-[0.18em] text-brand-violet uppercase">
-                  Shared link
-                </p>
-                <h1 className="mt-1 truncate text-2xl font-extrabold tracking-tight text-brand-ink">
-                  {item.title}
-                </h1>
-                <p className="mt-1 truncate text-sm font-medium text-brand-ink/50">
-                  {item.host}
-                </p>
-              </div>
-            </div>
-
-            {expiryPill}
-          </div>
-
-          <a
-            href={item.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="mt-8 flex w-full items-center justify-center gap-2 rounded-2xl bg-brand-violet px-6 py-4 text-base font-bold text-white shadow-[0_18px_40px_-18px_rgba(102,92,235,0.95)] transition hover:bg-brand-violet-dark sm:text-lg">
-            Open link
-            <ExternalLink className="h-5 w-5" />
-          </a>
-
-          <ShareLinkBox url={shareUrl(item._id)} />
-
-          <div className="mt-6">
-            <LinkInfo link={item} />
-          </div>
-
-          <p className="mt-5 rounded-xl border border-brand-ink/10 bg-brand-mist/70 px-4 py-3 text-xs leading-relaxed text-brand-ink/60">
-            This ShareGB link opens {item.host} in a new tab. It works until{" "}
-            {new Date(item.expiresAt).toLocaleString()}
-            {daysLeft > 0
-              ? ` — ${daysLeft} ${daysLeft === 1 ? "day" : "days"} left.`
-              : "."}
-          </p>
-        </div>
-      );
-    }
-
     const meta = getTypeMeta(item.fileType);
     const extension = getExtension(item.fileName).toUpperCase();
 
@@ -181,7 +115,7 @@ const SharePage = () => {
 
             <div className="min-w-0">
               <p className="text-[11px] font-extrabold tracking-[0.18em] text-brand-violet uppercase">
-                Shared with you
+                File shared with you
               </p>
               <h1 className="mt-1 truncate text-2xl font-extrabold tracking-tight text-brand-ink">
                 {item.fileName}
@@ -192,7 +126,15 @@ const SharePage = () => {
             </div>
           </div>
 
-          {expiryPill}
+          <span
+            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold ${
+              daysLeft <= 1
+                ? "bg-brand-yellow text-brand-ink"
+                : "bg-brand-lavender/20 text-brand-violet-dark"
+            }`}>
+            <Clock className="h-3.5 w-3.5" />
+            {formatExpiry(item.expiresAt)}
+          </span>
         </div>
 
         <a
@@ -211,7 +153,7 @@ const SharePage = () => {
         <p className="mt-5 rounded-xl border border-brand-ink/10 bg-brand-mist/70 px-4 py-3 text-xs leading-relaxed text-brand-ink/60">
           This share link works until {new Date(item.expiresAt).toLocaleString()}
           {daysLeft > 0
-            ? ` — it has ${daysLeft} ${daysLeft === 1 ? "day" : "days"} left.`
+            ? ` — it has ${daysLeft} ${daysLeft === 1 ? "day" : "days"} left. After that, the file is deleted automatically from Cloudflare R2.`
             : "."}
         </p>
       </div>
@@ -227,7 +169,7 @@ const SharePage = () => {
             to="/"
             className="inline-flex items-center gap-2 rounded-xl bg-brand-ink px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-brand-violet">
             <Share2 className="h-4 w-4 text-brand-yellow" />
-            Share something
+            Share a file
           </Link>
         </div>
 
@@ -237,8 +179,8 @@ const SharePage = () => {
         </div>
 
         <p className="mt-6 text-center text-xs font-medium text-brand-ink/45">
-          Secure file sharing on Cloudflare R2. Links expire automatically after{" "}
-          {FILE_TTL_DAYS} days.
+          Secure file sharing on Cloudflare R2. Files are deleted automatically
+          after {FILE_TTL_DAYS} days.
         </p>
       </div>
     </div>

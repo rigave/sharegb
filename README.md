@@ -1,15 +1,16 @@
 # ShareGB
 
-Share any file (up to **3 GB**) or any link with one short ShareGB link. Files are stored on **Cloudflare R2** and everything is removed automatically **7 days** after it was shared.
+Upload a large file (up to **3 GB**) and share it with **email** or a **share link**. Files are stored on **Cloudflare R2** and are deleted automatically **7 days** after the upload completes.
 
 ## Features
 
 - **Any file type** (design files, video, archives, documents, etc.) up to **3 GB**
-- **Share links** as well as files, with optional custom titles
+- **Share by email**: send the download link to up to 5 recipients from the app (via Resend), or open your own email app with a ready-made message
+- **Share by link**: copy the file's ShareGB link and send it anywhere
 - **Direct browser -> Cloudflare R2 multipart uploads** (64 MB parts, 3 parallel parts). Large files never pass through the Node server, and upload progress is shown in the UI.
 - **Presigned R2 downloads** with the original file name and MIME type
-- **Automatic 7-day expiry**: an hourly cleanup job deletes expired R2 objects and PostgreSQL rows for files, and removes expired links from PostgreSQL. Abandoned multipart uploads are aborted after 12 hours.
-- 4-digit delete code to remove a file or link before it expires
+- **Automatic 7-day expiry**: an hourly cleanup job deletes expired R2 objects and PostgreSQL rows. Abandoned multipart uploads are aborted after 12 hours.
+- **4-digit delete code** to remove a file before it expires
 - UI themed with the ShareGB brand palette (`#FFE04B`, `#F7F4FC`, `#33312F`, `#9B7DF0`, `#665CEB`)
 
 ## Architecture
@@ -20,13 +21,14 @@ Share any file (up to **3 GB**) or any link with one short ShareGB link. Files a
 | Backend API | Node.js 24, Express 5, Prisma ORM | Render (Web Service) |
 | Database | PostgreSQL | Neon, Supabase, Render Postgres, or local PostgreSQL |
 | File storage | Cloudflare R2 (S3-compatible) | Cloudflare |
+| Email delivery (optional) | Resend HTTP API | Resend |
 
-The browser asks the API to start a multipart upload, receives presigned R2 part URLs, uploads the file parts **directly to R2**, and then asks the API to complete the upload. Downloads go through a short-lived 302 redirect to a presigned R2 URL.
+The browser asks the API to start a multipart upload, receives presigned R2 part URLs, uploads the file parts **directly to R2**, and then asks the API to complete the upload. Downloads go through a short-lived 302 redirect to a presigned R2 URL. Emails are sent by the backend through Resend (or composed in the user's email app via `mailto:` when email delivery is not configured).
 
 Prisma manages the PostgreSQL schema and migrations:
 
-- `backend/prisma/schema.prisma` defines the `files` and `links` tables.
-- `backend/prisma/migrations/` contains the committed SQL migration.
+- `backend/prisma/schema.prisma` defines the `files` table.
+- `backend/prisma/migrations/` contains the committed SQL migrations.
 - `backend/prisma7.config.ts` loads the datasource URL for Prisma CLI commands.
 - `backend/config/prisma.js` creates the Prisma Client using the `@prisma/adapter-pg` driver adapter and `DATABASE_URL`.
 
@@ -35,13 +37,15 @@ Prisma manages the PostgreSQL schema and migrations:
 ```text
 ShareGB/
 |-- backend/
-|   |-- config/           Prisma client, PostgreSQL connection, R2 client, constants
+|   |-- config/           Prisma client, R2 client, constants
 |   |-- controllers/      Route handlers using Prisma Client
 |   |-- prisma/
 |   |   |-- schema.prisma
-|   |   `-- migrations/   Committed PostgreSQL migration
+|   |   `-- migrations/   Committed PostgreSQL migrations
 |   |-- prisma7.config.ts Prisma CLI config (migrations)
-|   |-- services/         Hourly cleanup job
+|   |-- routes/           Express route definitions
+|   |-- scripts/          R2 CORS helper (`npm run r2:cors`)
+|   |-- services/         Hourly cleanup job, email service
 |   `-- utils/            API serializers (`_id`, numeric `fileSize`)
 |-- frontend/             React + Vite app
 |-- render.yaml           Render Blueprint for the backend
@@ -56,13 +60,16 @@ ShareGB/
 - A PostgreSQL database (local for development, hosted for production)
 - A Cloudflare account with R2 enabled
 - Free accounts on Render and Vercel
+- Optional: a [Resend](https://resend.com) account for direct email sending
 
 ## 1. Cloudflare R2 setup
 
 1. In the Cloudflare dashboard go to **R2** and create a bucket (for example `sharegb`).
-2. Go to **R2 -> Manage R2 API Tokens** and create an API token with **Object Read & Write** access, scoped to that bucket.
+2. Go to **R2 -> Manage R2 API Tokens** and create an API token scoped to that bucket:
+   - **Object Read & Write** is enough for uploads, downloads, and deletion.
+   - Use **Admin Read & Write** if you want to apply the bucket CORS policy with `npm run r2:cors` from your machine (see [R2 CORS](#r2-cors-required-for-browser-uploads)).
 3. Copy the **Access Key ID**, **Secret Access Key**, and your **Account ID**. Use the bucket's exact name for `R2_BUCKET_NAME`.
-4. CORS cannot be finalized until you know your Vercel URL. For local development, add `http://localhost:5173`; the production step in [section 6](#6-finish-production-wiring) adds the Vercel domain.
+4. Set the bucket CORS policy once you know your Vercel URL (see [section 6](#6-finish-production-wiring)). For local development, allow `http://localhost:5173`.
 
 ## 2. Run locally
 
@@ -82,13 +89,29 @@ DATABASE_URL=postgresql://postgres:YOUR_PASSWORD@localhost:5432/sharegb?schema=p
 # DIRECT_URL=        # optional: direct URL used only for migrations when DATABASE_URL is pooled
 NODE_ENV=development
 PORT=5000
+FRONTEND_URL=http://localhost:5173
 R2_ACCOUNT_ID=your_cloudflare_account_id
 R2_ACCESS_KEY_ID=your_r2_access_key_id
 R2_SECRET_ACCESS_KEY=your_r2_secret_access_key
 R2_BUCKET_NAME=sharegb
+# Optional: direct email delivery
+# RESEND_API_KEY=re_your_resend_api_key
+# EMAIL_FROM=ShareGB <onboarding@resend.dev>
 ```
 
 `backend/.env` is gitignored. Never commit real credentials.
+
+### Email delivery (optional)
+
+Without `RESEND_API_KEY`, the "Send email" button returns a clear "not configured" message and users can still use **Open email app** to send the link from their own mail client.
+
+To enable direct sending from the app:
+
+1. Create a Resend API key and set `RESEND_API_KEY` in `backend/.env` (and in Render for production).
+2. Set `EMAIL_FROM` to a verified sender, for example `ShareGB <files@yourdomain.com>`. With the default test sender `ShareGB <onboarding@resend.dev>`, Resend only delivers to the email address that owns the Resend account until you verify a domain.
+3. Set `FRONTEND_URL` to the public frontend origin (no trailing slash) so the link inside the email points at your site. If unset, the backend falls back to the browser's `Origin` header.
+
+Email sending is rate-limited to 10 requests per 15 minutes per IP.
 
 ### Backend
 
@@ -99,7 +122,7 @@ npm run dev
 ```
 
 - `npm install` runs `prisma generate` automatically.
-- `npm run dev` runs `prisma migrate deploy` and then starts the API with nodemon, so the `files` and `links` tables are created automatically.
+- `npm run dev` runs `prisma migrate deploy` and then starts the API with nodemon, so the `files` table is created automatically.
 - `npm start` runs migrations and starts the production server with `node server.js`.
 
 Useful Prisma commands (run inside `backend/`):
@@ -109,7 +132,8 @@ Useful Prisma commands (run inside `backend/`):
 | `npm run db:migrate -- --name <name>` | Create/apply a migration in development |
 | `npm run db:deploy` | Apply committed migrations (used by `npm start`) |
 | `npm run db:generate` | Regenerate Prisma Client |
-| `npm run db:studio` | Open Prisma Studio to inspect `files` and `links` |
+| `npm run db:studio` | Open Prisma Studio to inspect the `files` table |
+| `npm run r2:cors -- --show` | Print the bucket's current CORS policy |
 
 ### Frontend
 
@@ -159,15 +183,18 @@ postgresql://USER:PASSWORD@HOST:5432/DATABASE?sslmode=require
    - Start Command: `npm start` (`prisma migrate deploy && node server.js`)
    - Health Check Path: `/api/health`
    - Node `24.x` (from `backend/package.json`)
-3. When prompted, fill in the secret environment variables:
+3. When prompted, fill in the environment variables:
 
-   | Variable | Value |
-   | --- | --- |
-   | `DATABASE_URL` | Your PostgreSQL connection string including the database name |
-   | `R2_ACCOUNT_ID` | Cloudflare account ID |
-   | `R2_ACCESS_KEY_ID` | R2 API token access key ID |
-   | `R2_SECRET_ACCESS_KEY` | R2 API token secret access key |
-   | `R2_BUCKET_NAME` | Exact R2 bucket name |
+   | Variable | Required | Value |
+   | --- | --- | --- |
+   | `DATABASE_URL` | Yes | Your PostgreSQL connection string including the database name |
+   | `R2_ACCOUNT_ID` | Yes | Cloudflare account ID |
+   | `R2_ACCESS_KEY_ID` | Yes | R2 API token access key ID |
+   | `R2_SECRET_ACCESS_KEY` | Yes | R2 API token secret access key |
+   | `R2_BUCKET_NAME` | Yes | Exact R2 bucket name |
+   | `FRONTEND_URL` | Recommended | Your public Vercel URL, e.g. `https://sharegb.vercel.app` (no trailing slash) |
+   | `RESEND_API_KEY` | No | Enables "Send email"; omit to use only "Open email app" |
+   | `EMAIL_FROM` | No | Verified sender, e.g. `ShareGB <files@yourdomain.com>` |
 
    `NODE_ENV=production` is already set by `render.yaml`. Do **not** add `PORT`; Render injects it and the backend already listens on `process.env.PORT`.
 
@@ -192,7 +219,7 @@ Create **New + -> Web Service**, connect the repo, and set:
 - **Start Command**: `npm start`
 - **Health Check Path**: `/api/health`
 - **Instance Type**: Free (or higher)
-- **Environment variables**: `NODE_ENV=production` plus the five variables in the table above
+- **Environment variables**: `NODE_ENV=production` plus the variables in the table above
 
 ## 5. Deploy frontend to Vercel
 
@@ -216,7 +243,26 @@ Create **New + -> Web Service**, connect the repo, and set:
 
 ### R2 CORS (required for browser uploads)
 
-The browser sends file parts directly to R2, so the bucket must allow your frontend origin to `PUT` with `content-type`. In **Cloudflare -> R2 -> your bucket -> Settings -> CORS Policy**, use:
+The browser sends file parts directly to R2 with presigned URLs. Before each part upload the browser sends a CORS preflight (`OPTIONS`) asking R2 whether `PUT` with a `Content-Type` header is allowed from your frontend origin. If the bucket CORS policy does not allow the exact origin, the browser blocks the request and shows a network/CORS error at 0% — the API call succeeds, but the file bytes never reach R2. R2 also needs `ETag` exposed so the multipart upload can be finalised.
+
+You can apply the policy in either of two ways.
+
+**Option A — CLI (repeatable):**
+
+```bash
+cd backend
+npm run r2:cors -- https://YOUR-PROJECT.vercel.app http://localhost:5173
+```
+
+- Reads R2 credentials from `backend/.env` (same variables as the API).
+- Needs an R2 API token with **Admin Read & Write**; with an Object Read & Write token the call fails with `AccessDenied`. In that case use Option B.
+- You can also set `CORS_ORIGINS` (comma-separated) or `FRONTEND_URL` in `backend/.env` and run `npm run r2:cors` with no arguments.
+- `npm run r2:cors -- --show` prints the current bucket policy.
+- `npm run r2:cors -- --allow-all` allows any origin (temporary testing only).
+
+**Option B — Cloudflare dashboard:**
+
+In **Cloudflare -> R2 -> your bucket -> Settings -> CORS Policy**, paste:
 
 ```json
 [
@@ -225,8 +271,8 @@ The browser sends file parts directly to R2, so the bucket must allow your front
       "http://localhost:5173",
       "https://YOUR-PROJECT.vercel.app"
     ],
-    "AllowedMethods": ["PUT"],
-    "AllowedHeaders": ["content-type"],
+    "AllowedMethods": ["PUT", "GET", "HEAD"],
+    "AllowedHeaders": ["Content-Type"],
     "ExposeHeaders": ["ETag"],
     "MaxAgeSeconds": 3600
   }
@@ -235,15 +281,16 @@ The browser sends file parts directly to R2, so the bucket must allow your front
 
 - Replace `https://YOUR-PROJECT.vercel.app` with the **exact** production origin shown by Vercel. Origins have no trailing slash and no path.
 - Add your custom frontend domain too if you attach one.
-- Every Vercel preview deployment gets a different URL. Add each preview origin you need, or add `"*"` to `AllowedOrigins` while testing only.
+- Every Vercel preview deployment gets a different URL. Add each preview origin you need, or use a wildcard such as `https://*-your-team.vercel.app` if it matches your preview URLs.
+- Changes can take up to ~30 seconds to propagate. Re-run the upload after that; if the file input still fails in the same tab, refresh the page first.
 
-Without this, the page loads but uploads fail with a CORS/network error around the first part.
+Without this, the page loads and the upload starts, but parts fail with a CORS/network error around the first part (`0 B / <file size>`).
 
 ### R2 lifecycle rule (recommended safety net)
 
-The backend cleans expired files at startup and hourly, but free Render services sleep after inactivity. Add an R2 lifecycle rule on the bucket to:
+The backend deletes expired files at startup and hourly, but free Render services sleep after inactivity. Add an R2 lifecycle rule on the bucket to:
 
-- delete objects after **7 days**
+- delete objects after **7 days** (or 8 days if you regularly upload very slowly, since the app's 7 days start when the upload completes)
 - abort incomplete multipart uploads after **1 day**
 
 This guarantees storage is cleaned up even while the backend instance is asleep.
@@ -251,23 +298,28 @@ This guarantees storage is cleaned up even while the backend instance is asleep.
 ## 7. Verify the deployment
 
 1. Open the Vercel URL; the ShareGB page loads with no console errors.
-2. Upload a small file (a few MB). You should see upload progress, a new share link, and a 4-digit delete code.
-3. Copy the share link, open it in an incognito window, and download the file. The downloaded file name, size, and type should match.
-4. Paste a URL in **Share link**, create it, and confirm its share page opens the destination.
+2. Upload a small file (a few MB). You should see upload progress, then a "Your file is ready to share" panel with the share link, an email form, and a 4-digit delete code.
+3. Send the file by email (if `RESEND_API_KEY` is configured) or click **Open email app** and confirm the message contains the `/share/<id>` link.
+4. Copy the share link, open it in an incognito window, and download the file. The downloaded file name, size, and type should match.
 5. Refresh a `/share/<id>` page directly; Vercel should serve the app instead of a 404.
-6. Test deletion with a wrong code (rejected inline) and the correct code (removed from the dashboard).
+6. From **My files**, use the mail icon to reopen the share/email dialog, the link icon to copy the link, and the trash icon to test deletion with a wrong code (rejected inline) and the correct code (removed from R2 and the dashboard).
 7. Check Render logs for `Connected successfully: PostgreSQL via Prisma` and `Cloudflare R2 storage is configured`.
-8. In your PostgreSQL dashboard (or `npx prisma studio` locally against the production URL), confirm the `files` and `links` tables exist and rows appear/disappear as you share and delete.
+8. In your PostgreSQL dashboard (or `npx prisma studio` locally against the production URL), confirm the `files` table exists and rows appear/disappear as you share and delete.
+9. Upload a large file (for example the ~400 MB `10 x 20.psd`) to confirm multipart uploads beyond several parts work in production.
 
 ## Troubleshooting
 
 | Symptom | Likely cause | Fix |
 | --- | --- | --- |
+| Upload fails at 0% with "Upload failed while sending to Cloudflare R2" / CORS error | R2 bucket CORS missing the exact frontend origin, `PUT`, `Content-Type`, or `ETag` exposure | Run `npm run r2:cors -- https://YOUR-PROJECT.vercel.app` (Admin token) or paste the JSON from [R2 CORS](#r2-cors-required-for-browser-uploads) in the Cloudflare dashboard, wait ~30s, refresh, and retry |
+| `npm run r2:cors` returns `AccessDenied` (403) | R2 token only has Object Read & Write | Create/use an R2 token with Admin Read & Write, or use Option B (dashboard) |
 | Render logs `DB connection failed` / `P1000` / `P1001` | Wrong `DATABASE_URL`, wrong password encoding, missing SSL, or suspended database | Copy the connection string again, percent-encode the password, include `sslmode=require` if required, and confirm the database is running |
 | Render logs `Environment variable not found: DATABASE_URL` or `DATABASE_URL is not set` | `DATABASE_URL` missing in Render | Add it in Render's Environment tab and redeploy |
-| Render logs `P2021` / relation `files` or `links` does not exist | Migrations were not applied | Keep Start Command as `npm start` (it runs `prisma migrate deploy`), or run `npm run db:deploy` with the production `DATABASE_URL` |
+| Render logs `P2021` / relation `files` does not exist | Migrations were not applied | Keep Start Command as `npm start` (it runs `prisma migrate deploy`), or run `npm run db:deploy` with the production `DATABASE_URL` |
 | Migrations fail with pooled connection errors | Provider pooler does not support migration DDL | Set `DIRECT_URL` to the direct/non-pooled connection string in Render and redeploy |
-| Upload fails with a network/CORS error | R2 bucket CORS missing the frontend origin | Add the exact Vercel origin to `AllowedOrigins` (no trailing slash) with `PUT` and `content-type` allowed |
+| "Send email" says email sending is not configured (503) | `RESEND_API_KEY` not set | Add `RESEND_API_KEY` and `EMAIL_FROM` in Render, or use **Open email app** instead |
+| Email fails with 502 / Resend rejects the message | Sender not verified, or using `onboarding@resend.dev` to mail someone other than the account owner | Verify a domain in Resend and set `EMAIL_FROM` to an address on it |
+| Link in email points to `localhost` or the wrong domain | `FRONTEND_URL` missing or stale | Set `FRONTEND_URL` to the public Vercel/custom origin (no trailing slash) and redeploy; links copied in the UI come from `VITE_APP_URL` or the browser origin |
 | UI calls `localhost:5000` in production or browser shows a mixed-content/network error | `VITE_API_URL` missing or set to localhost at build time | Set `VITE_API_URL=https://<render-service>.onrender.com/api` in Vercel and redeploy |
 | Upload API returns `Cloudflare R2 ... failed` / `R2 storage is not configured` | Wrong R2 env vars or token permissions | Check `R2_ACCOUNT_ID`, key pair, bucket name, and that the token has Object Read & Write for the bucket; redeploy |
 | Share links point to the wrong domain | `VITE_APP_URL` is stale | Update it to the final Vercel/custom domain and redeploy, or unset it |
@@ -284,11 +336,15 @@ Backend (Render / local `.env`):
 | `DATABASE_URL` | Yes | `postgresql://user:pass@host:5432/db?sslmode=require` |
 | `DIRECT_URL` | No | Direct/non-pooled PostgreSQL URL used only by Prisma migrations when `DATABASE_URL` is pooled |
 | `NODE_ENV` | Yes (production) | `production` on Render |
+| `FRONTEND_URL` | Recommended | `https://<vercel-project>.vercel.app`; used in links inside emails. Falls back to the browser `Origin` header |
 | `R2_ACCOUNT_ID` | Yes | Cloudflare account ID |
 | `R2_ACCESS_KEY_ID` | Yes | R2 API token access key ID |
 | `R2_SECRET_ACCESS_KEY` | Yes | R2 API token secret access key |
 | `R2_BUCKET_NAME` | Yes | `sharegb` |
 | `R2_ENDPOINT` | No | Only for local S3-compatible testing; leave unset for Cloudflare R2 |
+| `RESEND_API_KEY` | No | Enables "Send email" via Resend; without it only "Open email app" works |
+| `EMAIL_FROM` | No | Verified Resend sender, e.g. `ShareGB <files@yourdomain.com>`; defaults to `ShareGB <onboarding@resend.dev>` |
+| `CORS_ORIGINS` | No | Comma-separated origins used by `npm run r2:cors` when no origins are passed on the command line |
 | `PORT` | No | Render sets it automatically |
 
 Frontend (Vercel, build-time):
@@ -307,15 +363,13 @@ Frontend (Vercel, build-time):
 | `POST` | `/api/files/upload/complete` | Verify uploaded parts and mark the file live for 7 days |
 | `POST` | `/api/files/upload/abort` | Abort an in-progress upload |
 | `GET` | `/api/files` | List active files |
+| `GET` | `/api/files/:id` | Get one active file |
+| `POST` | `/api/files/:id/email` | Email the share link to recipients (`{ to, message }`) via Resend |
 | `GET` | `/api/files/download/:id` | Redirect to a short-lived presigned R2 download URL |
 | `DELETE` | `/api/files/:id` | Delete a file from R2 and PostgreSQL using its 4-digit code |
-| `POST` | `/api/links` | Share a URL for 7 days |
-| `GET` | `/api/links` | List active shared links |
-| `GET` | `/api/links/:id` | Get a shared link |
-| `DELETE` | `/api/links/:id` | Delete a shared link using its 4-digit code |
-| `GET` | `/api/share/:id` | Resolve a public `/share/:id` page to a file or link |
+| `GET` | `/api/share/:id` | Resolve a public `/share/:id` page to a file |
 
-API responses keep the existing frontend contract: each file/link is returned with `_id` and a numeric `fileSize`, so no frontend changes were needed for the database switch.
+API responses keep the existing frontend contract: each file is returned with `_id` and a numeric `fileSize`, so consumers can keep using the same field names.
 
 ## GitHub setup
 

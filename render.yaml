@@ -22,3 +22,11 @@ services:
         sync: false
       - key: R2_BUCKET_NAME
         sync: false
+      # Public frontend URL used in share links sent by email (e.g. https://sharegb.vercel.app)
+      - key: FRONTEND_URL
+        sync: false
+      # Optional: direct email delivery via Resend (https://resend.com)
+      - key: RESEND_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        sync: false

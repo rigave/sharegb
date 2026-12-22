@@ -24,21 +24,3 @@ export const serializeFile = (file, { includeSensitive = false } = {}) => {
 
   return data;
 };
-
-export const serializeLink = (link, { includeSensitive = false } = {}) => {
-  const data = {
-    _id: link.id,
-    url: link.url,
-    title: link.title,
-    host: link.host,
-    expiresAt: link.expiresAt,
-    createdAt: link.createdAt,
-    updatedAt: link.updatedAt,
-  };
-
-  if (includeSensitive) {
-    data.deleteCode = link.deleteCode;
-  }
-
-  return data;
-};

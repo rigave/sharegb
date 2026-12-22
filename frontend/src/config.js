@@ -17,7 +17,6 @@ const normalizeApiRoot = (value) => {
 export const API_ROOT = normalizeApiRoot(import.meta.env.VITE_API_URL);
 
 export const API = `${API_ROOT}/files`;
-export const LINKS_API = `${API_ROOT}/links`;
 export const SHARE_API = `${API_ROOT}/share`;
 
 export const APP_URL = (

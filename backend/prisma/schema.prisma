@@ -23,17 +23,3 @@ model File {
   @@index([status, expiresAt])
   @@map("files")
 }
-
-model Link {
-  id         String   @id @default(cuid())
-  url        String
-  title      String
-  host       String
-  deleteCode String   @map("delete_code")
-  expiresAt  DateTime @map("expires_at")
-  createdAt  DateTime @default(now()) @map("created_at")
-  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at")
-
-  @@index([expiresAt])
-  @@map("links")
-}

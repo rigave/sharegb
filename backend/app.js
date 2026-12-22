@@ -3,11 +3,11 @@ import cors from "cors";
 import AppError from "./middlewares/appError.js";
 import errorController from "./controllers/errorControllers.js";
 import fileRoutes from "./routes/fileRoutes.js";
-import linkRoutes from "./routes/linkRoutes.js";
 import shareRoutes from "./routes/shareRoutes.js";
 
 const app = express();
 
+app.set("trust proxy", 1);
 app.use(cors());
 app.use(express.json({ limit: "1mb" }));
 
@@ -16,7 +16,6 @@ app.get("/api/health", (req, res) => {
 });
 
 app.use("/api/files", fileRoutes);
-app.use("/api/links", linkRoutes);
 app.use("/api/share", shareRoutes);
 
 app.all("/{*splat}", (req, res, next) => {

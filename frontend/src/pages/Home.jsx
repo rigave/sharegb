@@ -7,14 +7,15 @@ import {
   HardDrive,
   Hourglass,
   Link2,
+  Mail,
   Share2,
   Upload,
 } from "lucide-react";
 import BrandLogo from "../components/BrandLogo";
 import ShareWidget from "../components/ShareWidget";
 import FileCard from "../components/FileCard";
-import LinkCard from "../components/LinkCard";
 import DeleteModal from "../components/DeleteModal";
+import EmailShareModal from "../components/EmailShareModal";
 import ShareResult from "../components/ShareResult";
 import useFiles from "../hooks/useFiles";
 import formatFileSize from "../utils/formatFileSize";
@@ -30,23 +31,23 @@ const FEATURE_MENU = [
     linkLabel: "Start an upload",
   },
   {
-    icon: Link2,
-    title: "Share any link",
-    text: "Wrap any website or URL in one clean ShareGB link with an optional title.",
+    icon: Mail,
+    title: "Send by email",
+    text: "Upload once, then email the download link to one or more recipients.",
     href: "#share",
-    linkLabel: "Share a link",
+    linkLabel: "Send a file",
   },
   {
-    icon: HardDrive,
-    title: "3 GB uploads",
-    text: "Direct multipart uploads from your browser straight to Cloudflare R2.",
-    href: "#how-it-works",
-    linkLabel: "See how it works",
+    icon: Link2,
+    title: "Share a link",
+    text: "Or copy one short ShareGB link and share it anywhere you like.",
+    href: "#share",
+    linkLabel: "Create a link",
   },
   {
     icon: Clock,
     title: "7-day auto-delete",
-    text: "Files and links remove themselves automatically after one week.",
+    text: "Files are wiped from Cloudflare R2 and our database automatically.",
     href: "#how-it-works",
     linkLabel: "See how it works",
   },
@@ -55,31 +56,28 @@ const FEATURE_MENU = [
 const STEPS = [
   {
     icon: Upload,
-    title: "Upload or paste",
-    text: "Drop any file up to 3 GB or paste a URL into the share card.",
+    title: "Upload your file",
+    text: "Drop any file up to 3 GB. It uploads straight from your browser to Cloudflare R2.",
   },
   {
-    icon: Link2,
-    title: "Copy your link",
-    text: "You get one short ShareGB link plus a 4-digit delete code.",
+    icon: Mail,
+    title: "Send by email or link",
+    text: "Enter recipient emails or copy your ShareGB link, then share it with anyone.",
   },
   {
     icon: Clock,
-    title: `Gone after ${FILE_TTL_DAYS} days`,
-    text: "Files are wiped from Cloudflare R2 and our database automatically.",
+    title: `Deleted after ${FILE_TTL_DAYS} days`,
+    text: "The file and its link are removed from Cloudflare R2 and our database automatically.",
   },
 ];
 
 const Home = () => {
   const {
     files,
-    links,
     uploadFile,
-    shareLink,
     deleteItem,
     loading,
     uploading,
-    sharingLink,
     progress,
     lastCreated,
     clearLastCreated,
@@ -90,6 +88,7 @@ const Home = () => {
   const [featuresOpen, setFeaturesOpen] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
   const [selected, setSelected] = useState(null);
+  const [emailFile, setEmailFile] = useState(null);
   const navRef = useRef(null);
 
   useEffect(() => {
@@ -111,28 +110,22 @@ const Home = () => {
     };
   }, [featuresOpen]);
 
-  const openModal = (kind, id) => {
-    setSelected({ kind, id });
+  const openModal = (fileId) => {
+    setSelected(fileId);
     setIsOpen(true);
   };
 
   const handleDeleteConfirm = async (code) => {
     if (!selected) return { ok: false, message: "Nothing selected to delete." };
-    return deleteItem(selected.kind, selected.id, code);
+    return deleteItem(selected, code);
   };
 
-  const items = [
-    ...files.map((file) => ({ kind: "file", item: file })),
-    ...links.map((link) => ({ kind: "link", item: link })),
-  ].sort(
-    (a, b) =>
-      new Date(b.item.createdAt).getTime() -
-      new Date(a.item.createdAt).getTime(),
+  const items = [...files].sort(
+    (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
   );
-
   const totalSize = files.reduce((sum, file) => sum + (file.fileSize || 0), 0);
-  const expiringSoon = items.filter(
-    ({ item }) => getDaysLeft(item.expiresAt) <= 2,
+  const expiringSoon = files.filter(
+    (file) => getDaysLeft(file.expiresAt) <= 2,
   ).length;
 
   return (
@@ -169,7 +162,7 @@ const Home = () => {
               href="#dashboard"
               onClick={() => setFeaturesOpen(false)}
               className="rounded-lg px-4 py-2.5 text-sm font-semibold text-brand-ink/75 transition hover:bg-white/70 hover:text-brand-ink">
-              My shares
+              My files
             </a>
             <a
               href="#storage"
@@ -208,7 +201,7 @@ const Home = () => {
                     href="#share"
                     onClick={() => setFeaturesOpen(false)}
                     className="inline-flex items-center gap-2 rounded-full border border-brand-violet/50 px-6 py-2 text-sm font-bold text-brand-violet transition hover:bg-brand-violet hover:text-white">
-                    Start sharing now
+                    Upload a file now
                     <ArrowRight className="h-4 w-4" />
                   </a>
                 </div>
@@ -220,7 +213,7 @@ const Home = () => {
             <a
               href="#dashboard"
               className="hidden text-sm font-bold text-brand-ink/80 transition hover:text-brand-violet sm:inline-flex">
-              My shares
+              My files
             </a>
             <a
               href="#share"
@@ -263,8 +256,9 @@ const Home = () => {
                 <div className="mt-14 flex items-end justify-between gap-6 sm:mt-20">
                   <p className="max-w-md text-sm leading-relaxed text-white/70 sm:text-base">
                     Skip the sign-up. Upload any file up to{" "}
-                    {MAX_FILE_SIZE_LABEL} or share a link. Stored on Cloudflare
-                    R2 and deleted after {FILE_TTL_DAYS} days.
+                    {MAX_FILE_SIZE_LABEL}, then send it by email or share a
+                    link. Stored on Cloudflare R2 and deleted automatically
+                    after {FILE_TTL_DAYS} days.
                   </p>
                   <a
                     href="#share"
@@ -279,15 +273,12 @@ const Home = () => {
 
           <div id="share" className="order-1 scroll-mt-24 lg:order-2 lg:col-span-5">
             <ShareWidget
-              activeCount={files.length + links.length}
-              totalSize={totalSize}
+              activeCount={files.length}
               uploading={uploading}
               progress={progress}
-              sharingLink={sharingLink}
               success={success}
               error={error}
               onUpload={uploadFile}
-              onShareLink={shareLink}
             />
           </div>
         </section>
@@ -326,14 +317,13 @@ const Home = () => {
             </span>
             <div>
               <p className="text-[11px] font-bold tracking-wider text-brand-ink/45 uppercase">
-                Active shares
+                Active files
               </p>
               <p className="text-3xl font-extrabold text-brand-ink">
-                {files.length + links.length}
+                {files.length}
               </p>
               <p className="text-xs text-brand-ink/45">
-                {files.length} {files.length === 1 ? "file" : "files"} ·{" "}
-                {links.length} {links.length === 1 ? "link" : "links"}
+                {files.length === 1 ? "file ready to share" : "files ready to share"}
               </p>
             </div>
           </div>
@@ -376,16 +366,16 @@ const Home = () => {
                 Your dashboard
               </p>
               <h2 className="mt-1 text-2xl font-extrabold tracking-tight text-brand-ink sm:text-3xl">
-                Shared files &amp; links
+                Your shared files
               </h2>
               <p className="mt-1 text-sm text-brand-ink/55">
-                Copy a share link, open the original, or delete something early.
+                Send a file by email, copy its share link, or delete it early.
               </p>
             </div>
 
             {items.length > 0 && (
               <p className="text-sm font-semibold text-brand-ink/50">
-                {items.length} active {items.length === 1 ? "share" : "shares"}
+                {items.length} active {items.length === 1 ? "file" : "files"}
                 {files.length > 0 && ` · ${formatFileSize(totalSize)} stored`}
               </p>
             )}
@@ -407,8 +397,8 @@ const Home = () => {
                   Nothing shared yet
                 </p>
                 <p className="mt-1 max-w-sm text-sm text-brand-ink/55">
-                  Upload a file or paste a link in the card above to create your
-                  first ShareGB link.
+                  Upload a file in the card above, then send it by email or copy
+                  your ShareGB link.
                 </p>
               </div>
             ) : (
@@ -422,21 +412,14 @@ const Home = () => {
                 </div>
 
                 <div>
-                  {items.map(({ kind, item }) =>
-                    kind === "link" ? (
-                      <LinkCard
-                        key={`link-${item._id}`}
-                        link={item}
-                        openModal={openModal}
-                      />
-                    ) : (
-                      <FileCard
-                        key={`file-${item._id}`}
-                        file={item}
-                        openModal={openModal}
-                      />
-                    ),
-                  )}
+                  {items.map((file) => (
+                    <FileCard
+                      key={file._id}
+                      file={file}
+                      openModal={openModal}
+                      onEmail={setEmailFile}
+                    />
+                  ))}
                 </div>
               </>
             )}
@@ -460,6 +443,8 @@ const Home = () => {
           onClose={() => setIsOpen(false)}
           onConfirm={handleDeleteConfirm}
         />
+
+        <EmailShareModal file={emailFile} onClose={() => setEmailFile(null)} />
       </main>
     </div>
   );

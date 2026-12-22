@@ -1,13 +1,11 @@
 import axios from "axios";
-import {
-  API,
-  LINKS_API,
-  SHARE_API,
-  UPLOAD_CONCURRENCY,
-} from "../config";
+import { API, SHARE_API, UPLOAD_CONCURRENCY } from "../config";
 
 const errorMessage = (error, fallback) =>
   error?.response?.data?.message || error?.message || fallback;
+
+const browserOrigin =
+  typeof window !== "undefined" ? window.location.origin : "this website";
 
 const uploadPart = (url, blob, onProgress) =>
   new Promise((resolve, reject) => {
@@ -15,6 +13,7 @@ const uploadPart = (url, blob, onProgress) =>
 
     xhr.open("PUT", url, true);
     xhr.setRequestHeader("Content-Type", "application/octet-stream");
+    xhr.timeout = 30 * 60 * 1000;
 
     xhr.upload.onprogress = (event) => {
       if (event.lengthComputable) onProgress(event.loaded);
@@ -37,7 +36,7 @@ const uploadPart = (url, blob, onProgress) =>
       reject(
         new Error(
           detail ||
-            `Cloudflare R2 rejected part upload (HTTP ${xhr.status}). Check your bucket CORS settings.`,
+            `Cloudflare R2 rejected the part upload (HTTP ${xhr.status}). Check your bucket CORS settings.`,
         ),
       );
     };
@@ -45,10 +44,11 @@ const uploadPart = (url, blob, onProgress) =>
     xhr.onerror = () =>
       reject(
         new Error(
-          "Upload failed while sending to Cloudflare R2. Check your connection and bucket CORS settings.",
+          `Upload failed while sending to Cloudflare R2. The bucket CORS policy must allow ${browserOrigin} with PUT and Content-Type headers.`,
         ),
       );
-    xhr.ontimeout = () => reject(new Error("Upload timed out. Please try again."));
+    xhr.ontimeout = () =>
+      reject(new Error("Upload timed out. Please try again."));
     xhr.onabort = () => reject(new Error("Upload cancelled."));
 
     xhr.send(blob);
@@ -143,20 +143,9 @@ export const deleteFile = async (id, code) => {
   });
 };
 
-export const getLinks = async () => {
-  const res = await axios.get(LINKS_API);
+export const sendFileEmail = async (id, { to, message }) => {
+  const res = await axios.post(`${API}/${id}/email`, { to, message });
   return res.data;
-};
-
-export const createLink = async ({ url, title }) => {
-  const res = await axios.post(LINKS_API, { url, title });
-  return res.data;
-};
-
-export const deleteLink = async (id, code) => {
-  await axios.delete(`${LINKS_API}/${id}`, {
-    data: { code },
-  });
 };
 
 export const getSharedItem = async (id) => {
