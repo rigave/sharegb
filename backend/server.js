@@ -1,0 +1,42 @@
+import dotenv from "dotenv";
+dotenv.config();
+
+process.on("uncaughtException", (err) => {
+  console.log(err.name, err.message);
+  console.log("UNCAUGHT EXCEPTION! Shutting down..");
+  process.exit(1);
+});
+
+import app from "./app.js";
+import connectDB from "./config/db.js";
+import { startCleanupJob } from "./services/cleanupExpiredFiles.js";
+import { FILE_TTL_DAYS, MAX_FILE_SIZE_GB } from "./config/constants.js";
+import { isR2Configured } from "./config/r2.js";
+
+const PORT = process.env.PORT || 5000;
+
+await connectDB();
+startCleanupJob();
+
+const server = app.listen(PORT, () => {
+  console.log(`Server running on http://localhost:${PORT}`);
+  console.log(
+    `Share links expire after ${FILE_TTL_DAYS} days (cleanup runs hourly), max file size ${MAX_FILE_SIZE_GB} GB`,
+  );
+  console.log(
+    isR2Configured()
+      ? "Cloudflare R2 storage is configured"
+      : "WARNING: Cloudflare R2 storage is not configured yet. Add R2_* variables to backend/.env",
+  );
+});
+
+server.requestTimeout = 30 * 60 * 1000;
+
+process.on("unhandledRejection", (err) => {
+  console.log(err.name, err.message);
+  console.log("UNHANDLED REJECTION! Shutting down..");
+
+  server.close(() => {
+    process.exit(1);
+  });
+});

@@ -1,0 +1,89 @@
+@import "tailwindcss";
+
+@theme {
+  --color-brand-yellow: #ffe04b;
+  --color-brand-mist: #f7f4fc;
+  --color-brand-ink: #33312f;
+  --color-brand-lavender: #9b7df0;
+  --color-brand-violet: #665ceb;
+  --color-brand-violet-dark: #5449d6;
+
+  --font-sans:
+    "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI",
+    sans-serif;
+}
+
+@layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    margin: 0;
+    background-color: var(--color-brand-mist);
+    color: var(--color-brand-ink);
+    font-family: var(--font-sans);
+  }
+
+  ::selection {
+    background-color: var(--color-brand-yellow);
+    color: var(--color-brand-ink);
+  }
+}
+
+.app-shell-bg {
+  background-color: var(--color-brand-mist);
+  background-image:
+    radial-gradient(
+      900px 480px at 88% -5%,
+      rgba(255, 224, 75, 0.22),
+      transparent 65%
+    ),
+    radial-gradient(
+      760px 520px at -10% 25%,
+      rgba(155, 125, 240, 0.16),
+      transparent 65%
+    ),
+    radial-gradient(
+      600px 400px at 50% 110%,
+      rgba(102, 92, 235, 0.08),
+      transparent 65%
+    );
+}
+
+.loader {
+  aspect-ratio: 1;
+  --_g: no-repeat radial-gradient(farthest-side, #665ceb 94%, #0000);
+  background:
+    var(--_g) 0 0,
+    var(--_g) 100% 0,
+    var(--_g) 100% 100%,
+    var(--_g) 0 100%;
+  background-size: 40% 40%;
+  animation: l38 0.5s infinite;
+}
+
+@keyframes l38 {
+  100% {
+    background-position:
+      100% 0,
+      100% 100%,
+      0 100%,
+      0 0;
+  }
+}
+
+@keyframes float-slow {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(0, -18px, 0) scale(1.04);
+  }
+}
+
+.animate-float-slow {
+  animation: float-slow 9s ease-in-out infinite;
+}
