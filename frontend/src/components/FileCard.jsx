@@ -1,4 +1,4 @@
-import { Check, Copy, Download, Folder, Mail, Trash } from "lucide-react";
+import { Check, Copy, Download, Files, Folder, Mail, Trash } from "lucide-react";
 import { downloadUrl, shareUrl } from "../config";
 import useCopy from "../hooks/useCopy";
 import {
@@ -10,14 +10,19 @@ import {
 } from "../utils/fileMeta";
 import formatFileSize from "../utils/formatFileSize";
 
-const FileCard = ({ file, openModal, onEmail }) => {
+const FileCard = ({ file, openModal, onEmail, batchCount = 0 }) => {
   const meta = getTypeMeta(file.fileType);
   const extension = getExtension(file.fileName).toUpperCase();
   const daysLeft = getDaysLeft(file.expiresAt);
   const { copied, copy } = useCopy();
+  const batchLinkCopy = useCopy();
 
   const handleCopy = () => {
     copy(shareUrl(file._id));
+  };
+
+  const handleCopyBatch = () => {
+    if (file.batchId) batchLinkCopy.copy(shareUrl(file.batchId));
   };
 
   const iconButtonClass =
@@ -89,6 +94,29 @@ const FileCard = ({ file, openModal, onEmail }) => {
           className={`${iconButtonClass} border-brand-ink/15 text-brand-ink hover:border-brand-violet hover:bg-brand-violet hover:text-white`}>
           <Mail className="h-4 w-4" />
         </button>
+
+        {batchCount > 1 && file.batchId && (
+          <button
+            type="button"
+            onClick={handleCopyBatch}
+            title={
+              batchLinkCopy.copied
+                ? "Link for all files copied"
+                : `Copy one link for all ${batchCount} files`
+            }
+            aria-label={`Copy link for all ${batchCount} files in this batch`}
+            className={`${iconButtonClass} ${
+              batchLinkCopy.copied
+                ? "border-brand-ink bg-brand-yellow text-brand-ink"
+                : "border-brand-ink/15 text-brand-violet hover:border-brand-violet hover:bg-brand-violet/5"
+            }`}>
+            {batchLinkCopy.copied ? (
+              <Check className="h-4 w-4" />
+            ) : (
+              <Files className="h-4 w-4" />
+            )}
+          </button>
+        )}
 
         <button
           type="button"

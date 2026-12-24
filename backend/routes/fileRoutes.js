@@ -6,6 +6,7 @@ import {
   getFiles,
   getFile,
   emailFile,
+  emailBatch,
   downloadFile,
   deleteFile,
 } from "../controllers/fileControllers.js";
@@ -17,6 +18,7 @@ router.post("/upload/complete", completeUpload);
 router.post("/upload/abort", abortUpload);
 router.get("/", getFiles);
 router.get("/download/:id", downloadFile);
+router.post("/batch/:batchId/email", emailBatch);
 router.post("/:id/email", emailFile);
 router.get("/:id", getFile);
 router.delete("/:id", deleteFile);

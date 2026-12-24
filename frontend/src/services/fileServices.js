@@ -153,7 +153,7 @@ const uploadPartWithRetry = async (url, blob, onProgress, onRetry, signal) => {
  */
 export const uploadFile = async (
   file,
-  { onProgress, signal, retentionDays, relativePath } = {},
+  { onProgress, signal, retentionDays, relativePath, batchId } = {},
 ) => {
   if (signal?.aborted) throw createCancelledError();
 
@@ -168,6 +168,7 @@ export const uploadFile = async (
         mimeType: file.type || "application/octet-stream",
         retentionDays,
         relativePath: relativePath || null,
+        batchId: batchId || undefined,
       },
       { signal },
     );
@@ -268,6 +269,11 @@ export const deleteFile = async (id, code) => {
 
 export const sendFileEmail = async (id, { to, message }) => {
   const res = await axios.post(`${API}/${id}/email`, { to, message });
+  return res.data;
+};
+
+export const sendBatchEmail = async (batchId, { to, message }) => {
+  const res = await axios.post(`${API}/batch/${batchId}/email`, { to, message });
   return res.data;
 };
 

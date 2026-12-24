@@ -1,5 +1,8 @@
 export const ALLOWED_RETENTION_DAYS = [3, 5, 7];
 export const FILE_TTL_DAYS = 7;
+// Opaque id for a batch of files uploaded together (used in share links).
+export const BATCH_ID_PATTERN =
+  /^b_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const MAX_FILE_SIZE_GB = 3;
 export const MAX_FILE_SIZE_BYTES = MAX_FILE_SIZE_GB * 1024 * 1024 * 1024;
 

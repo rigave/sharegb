@@ -2,16 +2,22 @@ import { Check, Copy, Link2 } from "lucide-react";
 import useCopy from "../hooks/useCopy";
 import { FILE_TTL_DAYS } from "../config";
 
-const ShareLinkBox = ({ url, ttlDays = FILE_TTL_DAYS }) => {
+const ShareLinkBox = ({ url, ttlDays = FILE_TTL_DAYS, fileCount = 1 }) => {
   const { copied, failed, copy } = useCopy();
+  const isBatch = fileCount > 1;
 
   return (
     <div className="mt-6">
-      <div className="mb-2 flex items-center gap-2">
-        <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-brand-yellow text-brand-ink">
+      <div className="mb-2 flex flex-wrap items-center gap-2">
+        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-brand-yellow text-brand-ink">
           <Link2 className="h-4 w-4" />
         </span>
         <p className="text-sm font-bold text-brand-ink">Your ShareGB link</p>
+        {isBatch && (
+          <span className="rounded-full bg-brand-yellow/70 px-2.5 py-1 text-[11px] font-bold text-brand-ink">
+            All {fileCount} files
+          </span>
+        )}
       </div>
 
       <div className="flex flex-col gap-2 sm:flex-row">
@@ -43,8 +49,9 @@ const ShareLinkBox = ({ url, ttlDays = FILE_TTL_DAYS }) => {
       </div>
 
       <p className="mt-2 text-xs leading-relaxed text-brand-ink/50">
-        Anyone with this link can download the file. The file is stored securely
-        and deleted automatically after {ttlDays} days.
+        {isBatch
+          ? `Anyone with this one link can view and download all ${fileCount} files. Each file is stored securely and deleted automatically after ${ttlDays} days.`
+          : `Anyone with this link can download the file. The file is stored securely and deleted automatically after ${ttlDays} days.`}
       </p>
     </div>
   );

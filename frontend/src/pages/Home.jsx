@@ -174,6 +174,12 @@ const Home = () => {
   const expiringSoon = files.filter(
     (file) => getDaysLeft(file.expiresAt) <= 2,
   ).length;
+  const batchCounts = files.reduce((counts, file) => {
+    if (file.batchId) {
+      counts.set(file.batchId, (counts.get(file.batchId) ?? 0) + 1);
+    }
+    return counts;
+  }, new Map());
 
   return (
     <div className="app-shell-bg relative min-h-screen min-h-dvh overflow-x-hidden text-brand-ink">
@@ -313,7 +319,11 @@ const Home = () => {
         <section className="grid grid-cols-1 gap-7 pt-3 pb-2 lg:grid-cols-12 lg:items-stretch lg:gap-9 lg:pt-6">
           <div className="order-2 flex min-w-0 flex-col lg:order-1 lg:col-span-7 lg:justify-end lg:pb-14">
             {lastCreated && (
-              <ShareResult share={lastCreated} onDismiss={clearLastCreated} />
+              <ShareResult
+                key={lastCreated[0]?.batchId || lastCreated[0]?._id || "share-result"}
+                share={lastCreated}
+                onDismiss={clearLastCreated}
+              />
             )}
 
             <div
@@ -514,6 +524,9 @@ const Home = () => {
                       file={file}
                       openModal={openModal}
                       onEmail={setEmailFile}
+                      batchCount={
+                        file.batchId ? (batchCounts.get(file.batchId) ?? 0) : 0
+                      }
                     />
                   ))}
                 </div>

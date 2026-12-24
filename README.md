@@ -8,8 +8,8 @@ Upload a large file (up to **3 GB**) — or several files, or an entire folder �
 - **Single, multiple, or folder uploads**: choose one file, several files at once, or a whole folder (drag & drop supports folders too). Folder uploads keep their relative path for display (for example `ProjectFolder/sub/report.pdf`); storage keys stay random. Up to 100 files per batch.
 - **Flexible auto-delete: 3, 5, or 7 days**: pick the retention period before uploading (default 7 days). The expiry timer starts when each upload completes.
 - **Upload queue with Cancel and Retry**: files upload one at a time with progress for each file and for the batch. Cancel any queued or in-flight file, **Cancel all**, or **Retry** failed/cancelled files individually or with **Retry failed**. Cancelling an in-flight upload aborts the browser request and calls the backend abort endpoint, which aborts the R2 multipart upload and removes the pending database row. Transient part failures are retried automatically, with a manual Retry available afterwards.
-- **Share by email**: send the download link to up to 5 recipients from the app (via Resend), or open your own email app with a ready-made message
-- **Share by link**: copy the file's ShareGB link and send it anywhere. Uploading several files at once shows a selectable list so you can share, email, or download each one.
+- **Share by link**: uploading several files creates **one batch link** by default that opens a page listing every file in that batch, each with its own download button. The result panel also lets you switch to an individual file and copy its own direct link instead. Each browser's dashboard also has a "copy link for all files in this batch" button.
+- **Share by email**: send the download link to up to 5 recipients from the app (via Resend), or open your own email app with a ready-made message. When several files are uploaded together, the email contains the single batch link plus the list of files.
 - **Direct browser -> Cloudflare R2 multipart uploads** (64 MB parts, parallel part uploads with automatic retries and AbortController cancellation). Large files never pass through the Node server, and upload progress is shown in the UI.
 - **Private per-browser dashboard**: a random owner token is stored in `localStorage` and sent as `X-Owner-Token`; the API stores only its SHA-256 hash on each file and lists only that browser's uploads. No account or Google login is required. Clearing site data or switching browsers hides that dashboard list (share links keep working).
 - **Presigned R2 downloads** with the original file name and MIME type
@@ -34,8 +34,8 @@ Dashboard ownership is anonymous: `frontend/src/utils/ownerToken.js` generates a
 
 Prisma manages the PostgreSQL schema and migrations:
 
-- `backend/prisma/schema.prisma` defines the `files` table, including `retentionDays` (`retention_days`, default 7) and `relativePath` (`relative_path`, optional folder display path).
-- `backend/prisma/migrations/` contains the committed SQL migrations (including `20261224000000_add_retention_and_relative_path`).
+- `backend/prisma/schema.prisma` defines the `files` table, including `retentionDays` (`retention_days`, default 7), `relativePath` (`relative_path`, optional folder display path) and `batchId` (`batch_id`, optional group id shared by files uploaded together).
+- `backend/prisma/migrations/` contains the committed SQL migrations (including `20261224000000_add_retention_and_relative_path` and `20261224000001_add_batch_id`).
 - `backend/prisma7.config.ts` loads the datasource URL for Prisma CLI commands.
 - `backend/config/prisma.js` creates the Prisma Client using the `@prisma/adapter-pg` driver adapter and `DATABASE_URL`.
 
@@ -306,7 +306,8 @@ This guarantees storage is cleaned up even while the backend instance is asleep.
 
 1. Open the Vercel URL; the ShareGB page loads with no console errors.
 2. Upload a small file (a few MB). You should see upload progress, then a "Your file is ready to share" panel with the share link, an email form, and a 4-digit delete code.
-   - Also try **Files** -> multiple file selection, and **Folder** -> a small folder. Choose **3**, **5**, or **7 days** and confirm new files show the matching expiry.
+   - Also try **Files** -> multiple file selection, and **Folder** -> a small folder. Choose **3**, **5**, or **7 days** and confirm new files show the matching expiry. With multiple files, the result panel should default to **All files** with one `/share/b_<uuid>` batch link, a batch email form, and a list of each file's delete code.
+   - Open that batch link in incognito: it should list every uploaded file with its own **Download** button. Click **Files** chips in the result panel to switch to a single file's direct `/share/<fileId>` link; delete one file early and confirm the batch page drops it while keeping the rest.
    - Use the upload queue to **Cancel** a file while it is uploading, then **Retry** it (or **Cancel upload** and **Retry failed**). Confirm cancelled/failed files disappear from the dashboard and retried files complete.
    - Resize the browser to mobile width (320–430 px): the menu button, upload card, queue rows, file cards, and modals should fit without horizontal scrolling.
 3. Send the file by email (if `RESEND_API_KEY` is configured) or click **Open email app** and confirm the message contains the `/share/<id>` link.
@@ -370,17 +371,18 @@ Frontend (Vercel, build-time):
 | Method | Endpoint | Purpose |
 | --- | --- | --- |
 | `GET` | `/api/health` | Render health check |
-| `POST` | `/api/files/upload/initiate` | Validate size/type/retention, start an R2 multipart upload, return presigned part URLs. Body: `{ fileName, fileSize, mimeType, retentionDays?, relativePath? }` (`retentionDays` must be `3`, `5`, or `7`; defaults to `7`) |
+| `POST` | `/api/files/upload/initiate` | Validate size/type/retention, start an R2 multipart upload, return presigned part URLs. Body: `{ fileName, fileSize, mimeType, retentionDays?, relativePath?, batchId? }` (`retentionDays` must be `3`, `5`, or `7`; defaults to `7`). Returns a server-generated `batchId` (`b_<uuid>`); a supplied `batchId` is reused only when the same browser owner already owns a file in that batch |
 | `POST` | `/api/files/upload/complete` | Verify uploaded parts, mark the file live and set `expiresAt` from its `retentionDays` |
 | `POST` | `/api/files/upload/abort` | Abort an in-progress multipart upload in R2 and delete the pending row |
 | `GET` | `/api/files` | List active files |
 | `GET` | `/api/files/:id` | Get one active file |
-| `POST` | `/api/files/:id/email` | Email the share link to recipients (`{ to, message }`) via Resend |
+| `POST` | `/api/files/:id/email` | Email one file's direct share link to recipients (`{ to, message }`) via Resend |
+| `POST` | `/api/files/batch/:batchId/email` | Email one batch link covering all active files (`{ to, message }`); owner-token protected |
 | `GET` | `/api/files/download/:id` | Redirect to a short-lived presigned R2 download URL |
 | `DELETE` | `/api/files/:id` | Delete a file from R2 and PostgreSQL using its 4-digit code |
-| `GET` | `/api/share/:id` | Resolve a public `/share/:id` page to a file |
+| `GET` | `/api/share/:id` | Resolve a public `/share/:id` page to either one file (`{ kind: "file", item }`) or a batch (`{ kind: "batch", batchId, items, expiresAt }`; 410 when every file in the batch has expired) |
 
-API responses keep the existing frontend contract: each file is returned with `_id` and a numeric `fileSize`, so consumers can keep using the same field names. File objects also include `retentionDays` (3, 5, or 7) and `relativePath` (sanitised display-only folder path; path traversal segments such as `..` are discarded, and storage keys are always random).
+API responses keep the existing frontend contract: each file is returned with `_id` and a numeric `fileSize`, so consumers can keep using the same field names. File objects also include `retentionDays` (3, 5, or 7), `relativePath` (sanitised display-only folder path; path traversal segments such as `..` are discarded, and storage keys are always random) and `batchId` (group id shared by files uploaded together; delete codes and owner hashes are never exposed publicly).
 
 ## GitHub setup
 

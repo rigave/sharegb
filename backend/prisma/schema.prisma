@@ -20,6 +20,8 @@ model File {
   retentionDays Int   @default(7) @map("retention_days")
   // Original folder path when uploaded as part of a folder (e.g. "Photos/trip/a.jpg").
   relativePath String? @map("relative_path")
+  // Groups files uploaded together in one batch so a single link opens all of them.
+  batchId    String?  @map("batch_id")
   // SHA-256 hash of the browser's private owner token. Keeps each browser's
   // dashboard private without requiring an account.
   ownerHash  String?  @map("owner_hash")
@@ -28,6 +30,7 @@ model File {
   updatedAt  DateTime @default(now()) @updatedAt @map("updated_at")
 
   @@index([ownerHash, status, expiresAt])
+  @@index([batchId, status, expiresAt])
   @@index([status, expiresAt])
   @@map("files")
 }

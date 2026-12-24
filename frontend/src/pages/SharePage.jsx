@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import BrandLogo from "../components/BrandLogo";
 import FileInfo from "../components/FileInfo";
+import SharedBatch from "../components/SharedBatch";
 import ShareLinkBox from "../components/ShareLinkBox";
 import { getSharedItem } from "../services/fileServices";
 import {
@@ -67,7 +68,7 @@ const SharePage = () => {
         <div className="flex flex-col items-center px-6 py-20">
           <div className="loader w-8" />
           <p className="mt-6 text-sm font-medium text-brand-ink/50">
-            Loading shared file…
+            Loading shared link…
           </p>
         </div>
       );
@@ -81,7 +82,7 @@ const SharePage = () => {
           </span>
           <h2 className="mt-5 text-2xl font-extrabold tracking-tight text-brand-ink">
             {error.status === 410
-              ? "This file has expired"
+              ? "This share link has expired"
               : error.status === 404
                 ? "Share link not found"
                 : "Share link unavailable"}
@@ -89,7 +90,7 @@ const SharePage = () => {
           <p className="mt-2 max-w-md text-sm leading-relaxed text-brand-ink/55">
             {error.message}
             {error.status === 410 &&
-              ` Files are automatically deleted ${FILE_TTL_DAYS} days after they are uploaded.`}
+              ` Files are automatically deleted after ${RETENTION_DAYS_LABEL}.`}
           </p>
           <Link
             to="/"
@@ -99,6 +100,10 @@ const SharePage = () => {
           </Link>
         </div>
       );
+    }
+
+    if (share?.kind === "batch") {
+      return <SharedBatch batch={share} />;
     }
 
     const item = share?.item;

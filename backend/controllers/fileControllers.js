@@ -22,11 +22,13 @@ import {
   cleanEmailMessage,
   getFrontendBaseUrl,
   parseRecipients,
+  sendBatchShareEmail,
   sendFileShareEmail,
 } from "./../services/emailService.js";
 import {
   ALLOWED_RETENTION_DAYS,
   ARCHIVE_EXTENSIONS,
+  BATCH_ID_PATTERN,
   DESIGN_EXTENSIONS,
   DOC_EXTENSIONS,
   DOWNLOAD_URL_TTL_SECONDS,
@@ -156,9 +158,41 @@ const assertNotExpired = (file) => {
 const expectedPartCount = (fileSize) =>
   Math.max(1, Math.ceil(Number(fileSize) / R2_PART_SIZE_BYTES));
 
+const newBatchId = () => `b_${crypto.randomUUID()}`;
+
+/**
+ * Files in one upload batch share a batchId so a single share link opens all
+ * of them. The first upload creates a fresh id; later files may join it only
+ * when the same browser owner already owns a file in that batch. This keeps a
+ * leaked public batch link from being used to inject files into the batch.
+ */
+const resolveBatchId = async (requestedBatchId, ownerHash) => {
+  if (
+    !ownerHash ||
+    typeof requestedBatchId !== "string" ||
+    !BATCH_ID_PATTERN.test(requestedBatchId)
+  ) {
+    return newBatchId();
+  }
+
+  const normalized = requestedBatchId.toLowerCase();
+  const existing = await prisma.file.findFirst({
+    where: { batchId: normalized, ownerHash },
+    select: { id: true },
+  });
+
+  return existing ? normalized : newBatchId();
+};
+
 export const initiateUpload = catchAsync(async (req, res) => {
-  const { fileName, fileSize, mimeType, retentionDays, relativePath } =
-    req.body ?? {};
+  const {
+    fileName,
+    fileSize,
+    mimeType,
+    retentionDays,
+    relativePath,
+    batchId: requestedBatchId,
+  } = req.body ?? {};
 
   const size = Number(fileSize);
 
@@ -185,6 +219,7 @@ export const initiateUpload = catchAsync(async (req, res) => {
   const partCount = expectedPartCount(size);
   const deleteCode = Math.floor(1000 + Math.random() * 9000).toString();
   const ownerHash = getOwnerHash(req);
+  const batchId = await resolveBatchId(requestedBatchId, ownerHash);
 
   let uploadId;
 
@@ -215,6 +250,7 @@ export const initiateUpload = catchAsync(async (req, res) => {
         deleteCode,
         retentionDays: ttlDays,
         relativePath: folderPath,
+        batchId,
         ownerHash,
         expiresAt: new Date(Date.now() + PENDING_UPLOAD_TTL_MS),
       },
@@ -250,6 +286,7 @@ export const initiateUpload = catchAsync(async (req, res) => {
         partCount,
         partUrls,
         retentionDays: ttlDays,
+        batchId,
       },
     });
   } catch (error) {
@@ -500,6 +537,57 @@ export const emailFile = catchAsync(async (req, res) => {
     data: {
       sentTo: recipients,
       count: recipients.length,
+    },
+  });
+});
+
+export const emailBatch = catchAsync(async (req, res) => {
+  const batchId = String(req.params.batchId ?? "").toLowerCase();
+
+  if (!BATCH_ID_PATTERN.test(batchId)) {
+    throw new AppError("Share link not found.", 404);
+  }
+
+  const files = await prisma.file.findMany({
+    where: { batchId, status: "ready" },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+  });
+
+  if (files.length === 0) {
+    throw new AppError("Share link not found.", 404);
+  }
+
+  const now = Date.now();
+  const activeFiles = files.filter((file) => file.expiresAt.getTime() > now);
+
+  if (activeFiles.length === 0) {
+    throw new AppError("This share link has expired.", 410);
+  }
+
+  assertFileOwner(activeFiles[0], req);
+  assertEmailConfigured();
+
+  const recipients = parseRecipients(req.body?.to);
+  const message = cleanEmailMessage(req.body?.message);
+  const rateLimitKey = req.ip || req.socket?.remoteAddress || "unknown";
+
+  assertEmailRateLimit(rateLimitKey);
+
+  const shareLink = `${getFrontendBaseUrl(req)}/share/${encodeURIComponent(batchId)}`;
+
+  await sendBatchShareEmail({
+    files: activeFiles,
+    recipients,
+    message,
+    shareLink,
+  });
+
+  res.status(200).json({
+    status: "success",
+    data: {
+      sentTo: recipients,
+      count: recipients.length,
+      fileCount: activeFiles.length,
     },
   });
 });

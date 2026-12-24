@@ -6,10 +6,12 @@ import {
   Mail,
   Send,
 } from "lucide-react";
-import { sendFileEmail } from "../services/fileServices";
+import { sendBatchEmail, sendFileEmail } from "../services/fileServices";
 import { FILE_TTL_DAYS, shareUrl } from "../config";
 import formatFileSize from "../utils/formatFileSize";
 import { formatDate } from "../utils/fileMeta";
+
+const MAX_MAILTO_FILES = 20;
 
 const parseEmailList = (value) =>
   String(value ?? "")
@@ -17,22 +19,55 @@ const parseEmailList = (value) =>
     .map((item) => item.trim())
     .filter(Boolean);
 
-const buildMailtoHref = ({ file, to, message }) => {
-  const link = shareUrl(file._id);
-  const ttlDays = file.retentionDays ?? FILE_TTL_DAYS;
-  const subject = `Shared with you on ShareGB: ${file.fileName}`;
+const buildMailtoHref = ({ file, batch, to, message }) => {
   const lines = [];
+  let subject;
 
-  if (message.trim()) lines.push(message.trim(), "");
+  if (batch) {
+    const files = batch.files ?? [];
+    const hiddenCount = Math.max(0, files.length - MAX_MAILTO_FILES);
+    subject = `Shared with you on ShareGB: ${files.length} files`;
 
-  lines.push(
-    `${file.fileName} (${formatFileSize(file.fileSize)}) was shared with you on ShareGB.`,
-    "",
-    "Download it here:",
-    link,
-    "",
-    `This link and the file will be deleted automatically on ${formatDate(file.expiresAt)} (${ttlDays} days after upload).`,
-  );
+    if (message.trim()) lines.push(message.trim(), "");
+
+    lines.push(
+      `${files.length} files were shared with you on ShareGB.`,
+      "",
+      "Files:",
+      ...files
+        .slice(0, MAX_MAILTO_FILES)
+        .map(
+          (entry) =>
+            `- ${entry.relativePath || entry.fileName} (${formatFileSize(entry.fileSize)})`,
+        ),
+    );
+    if (hiddenCount > 0) {
+      lines.push(`- ... and ${hiddenCount} more file${hiddenCount === 1 ? "" : "s"}`);
+    }
+
+    lines.push(
+      "",
+      "View and download all files here:",
+      shareUrl(batch.batchId),
+      "",
+      `This link and the files will be deleted automatically after ${batch.retentionDays} days (last expiry ${formatDate(batch.expiresAt)}).`,
+    );
+  } else {
+    const link = shareUrl(file._id);
+    const ttlDays = file.retentionDays ?? FILE_TTL_DAYS;
+    subject = `Shared with you on ShareGB: ${file.fileName}`;
+
+    if (message.trim()) lines.push(message.trim(), "");
+
+    lines.push(
+      `${file.fileName} (${formatFileSize(file.fileSize)}) was shared with you on ShareGB.`,
+      "",
+      "Download it here:",
+      link,
+      "",
+      `This link and the file will be deleted automatically on ${formatDate(file.expiresAt)} (${ttlDays} days after upload).`,
+    );
+  }
 
   const safeRecipients = parseEmailList(to)
     .filter((email) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
@@ -41,14 +76,17 @@ const buildMailtoHref = ({ file, to, message }) => {
   return `mailto:${safeRecipients}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(lines.join("\n"))}`;
 };
 
-const EmailShareForm = ({ file }) => {
+const EmailShareForm = ({ file, batch }) => {
   const [to, setTo] = useState("");
   const [message, setMessage] = useState("");
   const [sending, setSending] = useState(false);
   const [sentTo, setSentTo] = useState(null);
   const [error, setError] = useState(null);
 
-  if (!file) return null;
+  const isBatch = Boolean(batch?.batchId && batch.files?.length);
+  if (isBatch ? false : !file) return null;
+
+  const targetId = isBatch ? `batch-${batch.batchId}` : file._id;
 
   const handleSubmit = async (event) => {
     event.preventDefault();
@@ -64,10 +102,10 @@ const EmailShareForm = ({ file }) => {
     setSentTo(null);
 
     try {
-      const response = await sendFileEmail(file._id, {
-        to: recipients,
-        message: message.trim(),
-      });
+      const payload = { to: recipients, message: message.trim() };
+      const response = isBatch
+        ? await sendBatchEmail(batch.batchId, payload)
+        : await sendFileEmail(file._id, payload);
       setSentTo(response?.data?.sentTo ?? recipients);
       setMessage("");
     } catch (err) {
@@ -90,10 +128,13 @@ const EmailShareForm = ({ file }) => {
           <Mail className="h-4 w-4" />
         </span>
         <div>
-          <p className="text-sm font-bold text-brand-ink">Send by email</p>
+          <p className="text-sm font-bold text-brand-ink">
+            {isBatch ? "Send this link by email" : "Send by email"}
+          </p>
           <p className="mt-0.5 text-xs leading-relaxed text-brand-ink/55">
-            Enter recipient emails and we will send them the download link, or
-            open your own email app with the message ready.
+            {isBatch
+              ? "Enter recipient emails and we will send them one link to view and download every file, or open your own email app with the message ready."
+              : "Enter recipient emails and we will send them the download link, or open your own email app with the message ready."}
           </p>
         </div>
       </div>
@@ -101,12 +142,12 @@ const EmailShareForm = ({ file }) => {
       <form onSubmit={handleSubmit} className="mt-4 space-y-3">
         <div>
           <label
-            htmlFor={`email-to-${file._id}`}
+            htmlFor={`email-to-${targetId}`}
             className="mb-1.5 block text-[10px] font-bold tracking-wider text-brand-ink/50 uppercase">
             Recipient email(s)
           </label>
           <input
-            id={`email-to-${file._id}`}
+            id={`email-to-${targetId}`}
             type="text"
             inputMode="email"
             autoComplete="email"
@@ -124,12 +165,12 @@ const EmailShareForm = ({ file }) => {
 
         <div>
           <label
-            htmlFor={`email-message-${file._id}`}
+            htmlFor={`email-message-${targetId}`}
             className="mb-1.5 block text-[10px] font-bold tracking-wider text-brand-ink/50 uppercase">
             Message <span className="font-medium normal-case">(optional)</span>
           </label>
           <textarea
-            id={`email-message-${file._id}`}
+            id={`email-message-${targetId}`}
             rows={2}
             maxLength={500}
             placeholder="Here is the file we talked about."
@@ -177,7 +218,7 @@ const EmailShareForm = ({ file }) => {
           </button>
 
           <a
-            href={buildMailtoHref({ file, to, message })}
+            href={buildMailtoHref({ file, batch: isBatch ? batch : null, to, message })}
             className="inline-flex h-11 cursor-pointer items-center justify-center gap-2 rounded-lg border border-brand-ink/15 bg-white px-4 text-sm font-bold text-brand-ink transition hover:border-brand-ink/30 hover:bg-brand-mist focus:ring-4 focus:ring-brand-ink/5 focus:outline-none">
             <Mail className="h-4 w-4" />
             Open email app

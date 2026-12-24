@@ -25,6 +25,7 @@ const useFiles = () => {
   const controllersRef = useRef(new Map());
   const processingRef = useRef(false);
   const batchItemsRef = useRef([]);
+  const batchIdRef = useRef(null);
 
   const commitJobs = (updater) => {
     const next =
@@ -54,7 +55,7 @@ const useFiles = () => {
         setSuccess("File uploaded! Send it by email or copy the link.");
       } else {
         setSuccess(
-          `${completed} files uploaded! Send them by email or copy the links.`,
+          `${completed} files uploaded! Send them by email or copy the link.`,
         );
       }
       setError(null);
@@ -99,6 +100,7 @@ const useFiles = () => {
           const data = await uploadFileRequest(job.file, {
             retentionDays: job.retentionDays,
             relativePath: job.relativePath,
+            batchId: batchIdRef.current,
             signal: controller.signal,
             onProgress: (percent) => {
               updateJob(job.id, { progress: percent });
@@ -108,6 +110,9 @@ const useFiles = () => {
           const uploadedFile = data.data.file;
           const item = { ...uploadedFile, deleteCode: data.data.deleteCode };
 
+          if (uploadedFile.batchId) {
+            batchIdRef.current = uploadedFile.batchId;
+          }
           batchItemsRef.current = [...batchItemsRef.current, item];
           setLastCreated([...batchItemsRef.current]);
           setFiles((prev) => [
@@ -171,6 +176,7 @@ const useFiles = () => {
 
     if (startingNewBatch) {
       batchItemsRef.current = [];
+      batchIdRef.current = null;
       setLastCreated(null);
     }
 
