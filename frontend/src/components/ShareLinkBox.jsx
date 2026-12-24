@@ -2,7 +2,7 @@ import { Check, Copy, Link2 } from "lucide-react";
 import useCopy from "../hooks/useCopy";
 import { FILE_TTL_DAYS } from "../config";
 
-const ShareLinkBox = ({ url }) => {
+const ShareLinkBox = ({ url, ttlDays = FILE_TTL_DAYS }) => {
   const { copied, failed, copy } = useCopy();
 
   return (
@@ -20,13 +20,13 @@ const ShareLinkBox = ({ url }) => {
           value={url}
           onFocus={(event) => event.target.select()}
           aria-label="Share link"
-          className="min-w-0 flex-1 rounded-xl border border-brand-ink/15 bg-brand-mist/70 px-4 py-3 font-mono text-sm text-brand-ink focus:border-brand-violet focus:ring-4 focus:ring-brand-violet/10 focus:outline-none"
+          className="min-h-12 min-w-0 flex-1 rounded-xl border border-brand-ink/15 bg-brand-mist/70 px-4 py-3 font-mono text-base text-brand-ink focus:border-brand-violet focus:ring-4 focus:ring-brand-violet/10 focus:outline-none sm:text-sm"
         />
 
         <button
           type="button"
           onClick={() => copy(url)}
-          className={`inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-bold text-white transition ${
+          className={`inline-flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-bold text-white transition ${
             copied
               ? "bg-emerald-600"
               : failed
@@ -44,7 +44,7 @@ const ShareLinkBox = ({ url }) => {
 
       <p className="mt-2 text-xs leading-relaxed text-brand-ink/50">
         Anyone with this link can download the file. The file is stored securely
-        and deleted automatically after {FILE_TTL_DAYS} days.
+        and deleted automatically after {ttlDays} days.
       </p>
     </div>
   );

@@ -5,13 +5,19 @@ import {
   ArrowLeft,
   Clock,
   Download,
+  FolderOpen,
   Share2,
 } from "lucide-react";
 import BrandLogo from "../components/BrandLogo";
 import FileInfo from "../components/FileInfo";
 import ShareLinkBox from "../components/ShareLinkBox";
 import { getSharedItem } from "../services/fileServices";
-import { downloadUrl, FILE_TTL_DAYS, shareUrl } from "../config";
+import {
+  downloadUrl,
+  FILE_TTL_DAYS,
+  RETENTION_DAYS_LABEL,
+  shareUrl,
+} from "../config";
 import formatFileSize from "../utils/formatFileSize";
 import {
   formatExpiry,
@@ -103,26 +109,34 @@ const SharePage = () => {
     const extension = getExtension(item.fileName).toUpperCase();
 
     return (
-      <div className="p-6 sm:p-8">
+      <div className="p-5 sm:p-8">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex min-w-0 items-center gap-4">
             <div
-              className={`flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border ${meta.badge}`}>
-              <span className="max-w-full truncate px-1.5 text-sm font-extrabold tracking-tight">
+              className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border sm:h-16 sm:w-16 ${meta.badge}`}>
+              <span className="max-w-full truncate px-1.5 text-xs font-extrabold tracking-tight sm:text-sm">
                 {extension}
               </span>
             </div>
 
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <p className="text-[11px] font-extrabold tracking-[0.18em] text-brand-violet uppercase">
                 File shared with you
               </p>
-              <h1 className="mt-1 truncate text-2xl font-extrabold tracking-tight text-brand-ink">
+              <h1 className="mt-1 text-xl font-extrabold tracking-tight break-words text-brand-ink sm:text-2xl">
                 {item.fileName}
               </h1>
               <p className="mt-1 text-sm font-medium text-brand-ink/50">
                 {meta.label} · {formatFileSize(item.fileSize)}
               </p>
+              {item.relativePath && (
+                <p
+                  className="mt-1 flex items-center gap-1 text-xs font-medium text-brand-ink/45"
+                  title={item.relativePath}>
+                  <FolderOpen className="h-3 w-3 shrink-0" />
+                  <span className="truncate">{item.relativePath}</span>
+                </p>
+              )}
             </div>
           </div>
 
@@ -139,12 +153,15 @@ const SharePage = () => {
 
         <a
           href={downloadUrl(item._id)}
-          className="mt-8 flex w-full items-center justify-center gap-2 rounded-2xl bg-brand-violet px-6 py-4 text-base font-bold text-white shadow-[0_18px_40px_-18px_rgba(102,92,235,0.95)] transition hover:bg-brand-violet-dark sm:text-lg">
-          <Download className="h-5 w-5" />
+          className="mt-6 flex min-h-14 w-full items-center justify-center gap-2 rounded-2xl bg-brand-violet px-4 py-3.5 text-base font-bold text-white shadow-[0_18px_40px_-18px_rgba(102,92,235,0.95)] transition hover:bg-brand-violet-dark sm:mt-8 sm:px-6 sm:py-4 sm:text-lg">
+          <Download className="h-5 w-5 shrink-0" />
           Download file
         </a>
 
-        <ShareLinkBox url={shareUrl(item._id)} />
+        <ShareLinkBox
+          url={shareUrl(item._id)}
+          ttlDays={item.retentionDays ?? FILE_TTL_DAYS}
+        />
 
         <div className="mt-6">
           <FileInfo file={item} />
@@ -161,26 +178,26 @@ const SharePage = () => {
   })();
 
   return (
-    <div className="app-shell-bg relative flex min-h-screen flex-col items-center overflow-x-hidden px-5 py-6 text-brand-ink sm:px-6">
+    <div className="app-shell-bg relative flex min-h-screen min-h-dvh flex-col items-center overflow-x-hidden px-4 py-5 text-brand-ink sm:px-6 sm:py-6">
       <div className="relative w-full max-w-3xl">
-        <div className="flex items-center justify-between gap-4">
+        <div className="flex items-center justify-between gap-3">
           <BrandLogo />
           <Link
             to="/"
-            className="inline-flex items-center gap-2 rounded-xl bg-brand-ink px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-brand-violet">
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-brand-ink px-3.5 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-brand-violet sm:gap-2 sm:px-4 sm:text-sm">
             <Share2 className="h-4 w-4 text-brand-yellow" />
             Share a file
           </Link>
         </div>
 
-        <div className="relative mt-6 overflow-hidden rounded-2xl border border-brand-ink/5 bg-white shadow-[0_36px_90px_-50px_rgba(51,49,47,0.6)]">
+        <div className="relative mt-5 overflow-hidden rounded-2xl border border-brand-ink/5 bg-white shadow-[0_36px_90px_-50px_rgba(51,49,47,0.6)] sm:mt-6">
           <div className="h-1.5 bg-gradient-to-r from-brand-violet via-brand-lavender to-brand-yellow" />
           {content}
         </div>
 
         <p className="mt-6 text-center text-xs font-medium text-brand-ink/45">
           Secure file sharing. Files are deleted automatically after{" "}
-          {FILE_TTL_DAYS} days.
+          {RETENTION_DAYS_LABEL}.
         </p>
         <div className="mt-3 flex items-center justify-center gap-2">
           <span className="text-[10px] font-bold tracking-[0.16em] text-brand-ink/30 uppercase">

@@ -6,6 +6,9 @@ const FileInfo = ({ file, showDeleteCode = false }) => {
 
   const items = [
     { label: "File name", value: file.fileName },
+    ...(file.relativePath
+      ? [{ label: "Folder path", value: file.relativePath }]
+      : []),
     { label: "MIME type", value: file.mimeType || "application/octet-stream" },
     { label: "File size", value: formatFileSize(file.fileSize) },
     {
@@ -32,7 +35,7 @@ const FileInfo = ({ file, showDeleteCode = false }) => {
       {items.map((item) => (
         <div
           key={item.label}
-          className={`rounded-2xl border px-4 py-3 ${
+          className={`min-w-0 rounded-2xl border px-4 py-3 ${
             item.highlight
               ? "border-brand-ink/10 bg-brand-yellow/50"
               : "border-brand-ink/10 bg-brand-mist/70"

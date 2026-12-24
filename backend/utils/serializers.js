@@ -11,6 +11,8 @@ export const serializeFile = (file, { includeSensitive = false } = {}) => {
     fileType: file.fileType,
     mimeType: file.mimeType,
     fileSize: Number(file.fileSize),
+    retentionDays: file.retentionDays ?? 7,
+    relativePath: file.relativePath ?? null,
     expiresAt: file.expiresAt,
     createdAt: file.createdAt,
     updatedAt: file.updatedAt,

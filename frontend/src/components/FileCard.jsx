@@ -1,4 +1,4 @@
-import { Check, Copy, Download, Mail, Trash } from "lucide-react";
+import { Check, Copy, Download, Folder, Mail, Trash } from "lucide-react";
 import { downloadUrl, shareUrl } from "../config";
 import useCopy from "../hooks/useCopy";
 import {
@@ -20,9 +20,12 @@ const FileCard = ({ file, openModal, onEmail }) => {
     copy(shareUrl(file._id));
   };
 
+  const iconButtonClass =
+    "inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border transition";
+
   return (
-    <div className="grid grid-cols-12 items-center gap-3 border-b border-brand-ink/10 px-4 py-4 transition last:border-b-0 hover:bg-brand-mist/60">
-      <div className="col-span-12 flex min-w-0 items-center gap-3 md:col-span-5">
+    <div className="grid grid-cols-12 items-center gap-x-3 gap-y-3 border-b border-brand-ink/10 px-4 py-4 transition last:border-b-0 hover:bg-brand-mist/60 sm:px-5 md:gap-y-0">
+      <div className="col-span-12 flex min-w-0 items-center gap-3 xl:col-span-4">
         <div
           className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border ${meta.badge}`}>
           <span className="max-w-full truncate px-1 text-[10px] font-extrabold tracking-tight">
@@ -30,24 +33,40 @@ const FileCard = ({ file, openModal, onEmail }) => {
           </span>
         </div>
 
-        <div className="min-w-0">
-          <h3 className="truncate font-bold text-brand-ink">{file.fileName}</h3>
-          <p className="truncate text-xs text-brand-ink/45">{file.mimeType}</p>
-          <p className="text-xs text-brand-ink/45 md:hidden">
-            {formatFileSize(file.fileSize)} · {meta.label}
+        <div className="min-w-0 flex-1">
+          <h3
+            className="truncate font-bold text-brand-ink"
+            title={file.fileName}>
+            {file.fileName}
+          </h3>
+          {file.relativePath ? (
+            <p
+              className="flex items-center gap-1 text-xs text-brand-ink/45"
+              title={file.relativePath}>
+              <Folder className="h-3 w-3 shrink-0" />
+              <span className="truncate">{file.relativePath}</span>
+            </p>
+          ) : (
+            <p className="truncate text-xs text-brand-ink/45">
+              {file.mimeType}
+            </p>
+          )}
+          <p className="mt-0.5 text-xs text-brand-ink/45 xl:hidden">
+            {formatFileSize(file.fileSize)} · {meta.label} ·{" "}
+            {formatDate(file.createdAt)}
           </p>
         </div>
       </div>
 
-      <p className="hidden text-sm font-semibold text-brand-ink/75 md:col-span-1 md:block">
+      <p className="hidden text-sm font-semibold text-brand-ink/75 xl:col-span-1 xl:block">
         {formatFileSize(file.fileSize)}
       </p>
 
-      <div className="hidden text-sm text-brand-ink/60 md:col-span-2 md:block">
+      <div className="hidden text-sm text-brand-ink/60 xl:col-span-2 xl:block">
         <p>{formatDate(file.createdAt)}</p>
       </div>
 
-      <div className="col-span-6 md:col-span-2">
+      <div className="col-span-12 flex items-center justify-between gap-2 sm:col-span-6 xl:col-span-2 xl:block">
         <span
           className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-bold ${
             daysLeft <= 1
@@ -56,18 +75,18 @@ const FileCard = ({ file, openModal, onEmail }) => {
           }`}>
           {formatExpiry(file.expiresAt)}
         </span>
-        <p className="mt-1 hidden text-[11px] text-brand-ink/45 sm:block">
+        <p className="text-[11px] text-brand-ink/45 xl:mt-1">
           {formatDate(file.expiresAt)}
         </p>
       </div>
 
-      <div className="col-span-6 flex justify-end gap-2 md:col-span-2">
+      <div className="col-span-12 flex items-center justify-end gap-2 sm:col-span-6 xl:col-span-3">
         <button
           type="button"
           onClick={() => onEmail?.(file)}
           title="Send by email"
           aria-label="Send file by email"
-          className="cursor-pointer rounded-full border border-brand-ink/15 p-2.5 text-brand-ink transition hover:border-brand-violet hover:bg-brand-violet hover:text-white">
+          className={`${iconButtonClass} border-brand-ink/15 text-brand-ink hover:border-brand-violet hover:bg-brand-violet hover:text-white`}>
           <Mail className="h-4 w-4" />
         </button>
 
@@ -76,7 +95,7 @@ const FileCard = ({ file, openModal, onEmail }) => {
           onClick={handleCopy}
           title={copied ? "Link copied" : "Copy share link"}
           aria-label="Copy share link"
-          className={`cursor-pointer rounded-full border p-2.5 transition ${
+          className={`${iconButtonClass} ${
             copied
               ? "border-brand-ink bg-brand-yellow text-brand-ink"
               : "border-brand-ink/15 text-brand-violet hover:border-brand-violet hover:bg-brand-violet/5"
@@ -92,7 +111,7 @@ const FileCard = ({ file, openModal, onEmail }) => {
           href={downloadUrl(file._id)}
           title="Download file"
           aria-label="Download file"
-          className="cursor-pointer rounded-full border border-brand-ink/15 p-2.5 text-brand-ink transition hover:border-brand-violet hover:bg-brand-violet hover:text-white">
+          className={`${iconButtonClass} border-brand-ink/15 text-brand-ink hover:border-brand-violet hover:bg-brand-violet hover:text-white`}>
           <Download className="h-4 w-4" />
         </a>
 
@@ -101,7 +120,7 @@ const FileCard = ({ file, openModal, onEmail }) => {
           onClick={() => openModal(file._id)}
           title="Delete file"
           aria-label="Delete file"
-          className="cursor-pointer rounded-full border border-red-200 p-2.5 text-red-500 transition hover:border-red-500 hover:bg-red-50">
+          className={`${iconButtonClass} border-red-200 text-red-500 hover:border-red-500 hover:bg-red-50`}>
           <Trash className="h-4 w-4" />
         </button>
       </div>

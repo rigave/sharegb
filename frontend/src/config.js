@@ -24,6 +24,10 @@ export const APP_URL = (
 ).replace(/\/+$/, "");
 
 export const FILE_TTL_DAYS = 7;
+export const RETENTION_OPTIONS = [3, 5, 7];
+export const DEFAULT_RETENTION_DAYS = 7;
+export const RETENTION_DAYS_LABEL = "3, 5, or 7 days";
+export const MAX_BATCH_FILES = 100;
 export const MAX_FILE_SIZE_GB = 3;
 export const MAX_FILE_SIZE_BYTES = MAX_FILE_SIZE_GB * 1024 * 1024 * 1024;
 export const MAX_FILE_SIZE_LABEL = `${MAX_FILE_SIZE_GB} GB`;

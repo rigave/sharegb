@@ -8,23 +8,78 @@ const errorMessage = (error, fallback) =>
   error?.response?.data?.message || error?.message || fallback;
 
 const RETRY_DELAYS_MS = [600, 1600];
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-const uploadPart = (url, blob, onProgress) =>
+export const UPLOAD_CANCELLED = "UPLOAD_CANCELLED";
+
+export const isUploadCancelled = (error) =>
+  Boolean(
+    error?.cancelled ||
+      error?.code === UPLOAD_CANCELLED ||
+      error?.code === "ERR_CANCELED" ||
+      error?.name === "CanceledError" ||
+      error?.name === "AbortError",
+  );
+
+const createCancelledError = () => {
+  const error = new Error("Upload cancelled.");
+  error.code = UPLOAD_CANCELLED;
+  error.cancelled = true;
+  return error;
+};
+
+const wait = (ms, signal) =>
   new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(createCancelledError());
+      return;
+    }
+
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(createCancelledError());
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+
+const uploadPart = (url, blob, { onProgress, signal } = {}) =>
+  new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(createCancelledError());
+      return;
+    }
+
     const xhr = new XMLHttpRequest();
+    let settled = false;
+
+    const cleanup = () => signal?.removeEventListener("abort", handleAbort);
+    const settle = (callback, value) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      callback(value);
+    };
+
+    function handleAbort() {
+      xhr.abort();
+      settle(reject, createCancelledError());
+    }
 
     xhr.open("PUT", url, true);
     xhr.setRequestHeader("Content-Type", "application/octet-stream");
     xhr.timeout = 30 * 60 * 1000;
 
     xhr.upload.onprogress = (event) => {
-      if (event.lengthComputable) onProgress(event.loaded);
+      if (!settled && event.lengthComputable) onProgress?.(event.loaded);
     };
 
     xhr.onload = () => {
       if (xhr.status >= 200 && xhr.status < 300) {
-        resolve();
+        settle(resolve);
         return;
       }
 
@@ -36,7 +91,8 @@ const uploadPart = (url, blob, onProgress) =>
         // Storage error responses are not always JSON.
       }
 
-      reject(
+      settle(
+        reject,
         new Error(
           detail ||
             `The upload service rejected a file part (HTTP ${xhr.status}). Please try again.`,
@@ -45,31 +101,44 @@ const uploadPart = (url, blob, onProgress) =>
     };
 
     xhr.onerror = () =>
-      reject(
+      settle(
+        reject,
         new Error(
           "Upload failed while sending the file. Check your connection and try again.",
         ),
       );
     xhr.ontimeout = () =>
-      reject(new Error("Upload timed out. Please try again."));
-    xhr.onabort = () => reject(new Error("Upload cancelled."));
+      settle(reject, new Error("Upload timed out. Please try again."));
+    xhr.onabort = () => settle(reject, createCancelledError());
+
+    signal?.addEventListener("abort", handleAbort, { once: true });
+
+    if (signal?.aborted) {
+      handleAbort();
+      return;
+    }
 
     xhr.send(blob);
   });
 
-const uploadPartWithRetry = async (url, blob, onProgress, onRetry) => {
+const uploadPartWithRetry = async (url, blob, onProgress, onRetry, signal) => {
   let lastError;
 
   for (let attempt = 0; attempt <= RETRY_DELAYS_MS.length; attempt += 1) {
+    if (signal?.aborted) throw createCancelledError();
+
     try {
-      await uploadPart(url, blob, onProgress);
+      await uploadPart(url, blob, { onProgress, signal });
       return;
     } catch (error) {
       lastError = error;
+      if (isUploadCancelled(error) || signal?.aborted) {
+        throw createCancelledError();
+      }
 
       if (attempt < RETRY_DELAYS_MS.length) {
         onRetry?.();
-        await sleep(RETRY_DELAYS_MS[attempt]);
+        await wait(RETRY_DELAYS_MS[attempt], signal);
       }
     }
   }
@@ -78,17 +147,36 @@ const uploadPartWithRetry = async (url, blob, onProgress, onRetry) => {
 };
 
 /**
- * Uploads a file of any type (up to 3 GB) straight from the browser to secure
- * object storage using presigned multipart URLs. The API only signs the part
- * URLs and finalises the upload, so large files never pass through the Node
- * server. Parts upload in parallel and failed parts retry automatically.
+ * Uploads a file (up to 3 GB) straight from the browser to secure object
+ * storage using presigned multipart URLs. Supports cancelling in flight via
+ * an AbortSignal, custom retention (3, 5, or 7 days), and folder path metadata.
  */
-export const uploadFile = async (file, onUploadProgress) => {
-  const session = await axios.post(`${API}/upload/initiate`, {
-    fileName: file.name,
-    fileSize: file.size,
-    mimeType: file.type || "application/octet-stream",
-  });
+export const uploadFile = async (
+  file,
+  { onProgress, signal, retentionDays, relativePath } = {},
+) => {
+  if (signal?.aborted) throw createCancelledError();
+
+  let session;
+
+  try {
+    session = await axios.post(
+      `${API}/upload/initiate`,
+      {
+        fileName: file.name,
+        fileSize: file.size,
+        mimeType: file.type || "application/octet-stream",
+        retentionDays,
+        relativePath: relativePath || null,
+      },
+      { signal },
+    );
+  } catch (error) {
+    if (isUploadCancelled(error) || signal?.aborted) {
+      throw createCancelledError();
+    }
+    throw new Error(errorMessage(error, "Upload failed!"), { cause: error });
+  }
 
   const { fileId, key, uploadId, partSize, partUrls } = session.data.data;
   const loadedByPart = new Map();
@@ -101,7 +189,7 @@ export const uploadFile = async (file, onUploadProgress) => {
     const percent = Math.min(99, Math.floor((loaded / file.size) * 100));
     if (percent !== lastPercent) {
       lastPercent = percent;
-      onUploadProgress?.(percent);
+      onProgress?.(percent);
     }
   };
 
@@ -110,7 +198,7 @@ export const uploadFile = async (file, onUploadProgress) => {
     let failure = null;
 
     const worker = async () => {
-      while (queue.length > 0 && !failure) {
+      while (queue.length > 0 && !failure && !signal?.aborted) {
         const part = queue.shift();
         const start = (part.partNumber - 1) * partSize;
         const end = Math.min(start + partSize, file.size);
@@ -125,6 +213,7 @@ export const uploadFile = async (file, onUploadProgress) => {
               reportProgress();
             },
             () => loadedByPart.set(part.partNumber, 0),
+            signal,
           );
           loadedByPart.set(part.partNumber, blob.size);
           reportProgress();
@@ -141,21 +230,27 @@ export const uploadFile = async (file, onUploadProgress) => {
       ),
     );
 
+    if (signal?.aborted) throw createCancelledError();
     if (failure) throw failure;
 
-    const completed = await axios.post(`${API}/upload/complete`, {
-      fileId,
-      uploadId,
-      key,
-    });
+    const completed = await axios.post(
+      `${API}/upload/complete`,
+      { fileId, uploadId, key },
+      { signal },
+    );
 
-    onUploadProgress?.(100);
+    onProgress?.(100);
 
     return completed.data;
   } catch (error) {
     await axios
       .post(`${API}/upload/abort`, { fileId, uploadId, key })
       .catch(() => {});
+
+    if (isUploadCancelled(error) || signal?.aborted) {
+      throw createCancelledError();
+    }
+
     throw new Error(errorMessage(error, "Upload failed!"), { cause: error });
   }
 };

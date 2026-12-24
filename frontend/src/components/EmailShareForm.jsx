@@ -19,6 +19,7 @@ const parseEmailList = (value) =>
 
 const buildMailtoHref = ({ file, to, message }) => {
   const link = shareUrl(file._id);
+  const ttlDays = file.retentionDays ?? FILE_TTL_DAYS;
   const subject = `Shared with you on ShareGB: ${file.fileName}`;
   const lines = [];
 
@@ -30,7 +31,7 @@ const buildMailtoHref = ({ file, to, message }) => {
     "Download it here:",
     link,
     "",
-    `This link and the file will be deleted automatically on ${formatDate(file.expiresAt)} (${FILE_TTL_DAYS} days after upload).`,
+    `This link and the file will be deleted automatically on ${formatDate(file.expiresAt)} (${ttlDays} days after upload).`,
   );
 
   const safeRecipients = parseEmailList(to)
@@ -117,7 +118,7 @@ const EmailShareForm = ({ file }) => {
               if (error) setError(null);
               if (sentTo) setSentTo(null);
             }}
-            className="w-full rounded-lg border border-brand-ink/15 bg-white px-3.5 py-3 text-sm font-medium text-brand-ink placeholder:text-brand-ink/35 focus:border-brand-violet focus:ring-4 focus:ring-brand-violet/10 focus:outline-none disabled:opacity-60"
+            className="w-full rounded-lg border border-brand-ink/15 bg-white px-3.5 py-3 text-base font-medium text-brand-ink placeholder:text-brand-ink/35 focus:border-brand-violet focus:ring-4 focus:ring-brand-violet/10 focus:outline-none disabled:opacity-60 sm:text-sm"
           />
         </div>
 
@@ -135,7 +136,7 @@ const EmailShareForm = ({ file }) => {
             value={message}
             disabled={sending}
             onChange={(event) => setMessage(event.target.value)}
-            className="w-full resize-none rounded-lg border border-brand-ink/15 bg-white px-3.5 py-2.5 text-sm font-medium text-brand-ink placeholder:text-brand-ink/35 focus:border-brand-violet focus:ring-4 focus:ring-brand-violet/10 focus:outline-none disabled:opacity-60"
+            className="w-full resize-none rounded-lg border border-brand-ink/15 bg-white px-3.5 py-2.5 text-base font-medium text-brand-ink placeholder:text-brand-ink/35 focus:border-brand-violet focus:ring-4 focus:ring-brand-violet/10 focus:outline-none disabled:opacity-60 sm:text-sm"
           />
         </div>
 

@@ -1,3 +1,4 @@
+export const ALLOWED_RETENTION_DAYS = [3, 5, 7];
 export const FILE_TTL_DAYS = 7;
 export const MAX_FILE_SIZE_GB = 3;
 export const MAX_FILE_SIZE_BYTES = MAX_FILE_SIZE_GB * 1024 * 1024 * 1024;

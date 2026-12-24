@@ -47,7 +47,7 @@ const DeleteModal = ({ isOpen, onClose, onConfirm }) => {
         role="dialog"
         aria-modal="true"
         aria-labelledby="delete-modal-title"
-        className="w-full max-w-sm rounded-2xl border border-brand-ink/10 bg-white p-6 shadow-[0_30px_80px_-30px_rgba(51,49,47,0.6)]">
+        className="max-h-[calc(100dvh-2rem)] w-full max-w-sm overflow-y-auto rounded-2xl border border-brand-ink/10 bg-white p-5 shadow-[0_30px_80px_-30px_rgba(51,49,47,0.6)] sm:p-6">
         <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-brand-yellow text-brand-ink">
           <Trash2 className="h-5 w-5" />
         </div>

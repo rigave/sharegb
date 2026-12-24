@@ -25,6 +25,7 @@ import {
   sendFileShareEmail,
 } from "./../services/emailService.js";
 import {
+  ALLOWED_RETENTION_DAYS,
   ARCHIVE_EXTENSIONS,
   DESIGN_EXTENSIONS,
   DOC_EXTENSIONS,
@@ -41,6 +42,46 @@ import {
 } from "./../config/constants.js";
 
 const MAX_FILE_NAME_LENGTH = 255;
+const MAX_RELATIVE_PATH_LENGTH = 500;
+
+const parseRetentionDays = (value) => {
+  if (value === undefined || value === null || value === "") {
+    return FILE_TTL_DAYS;
+  }
+
+  const days = Number(value);
+
+  if (!ALLOWED_RETENTION_DAYS.includes(days)) {
+    throw new AppError(
+      `Files can be set to auto-delete after ${ALLOWED_RETENTION_DAYS.slice(0, -1).join(", ")}, or ${ALLOWED_RETENTION_DAYS.at(-1)} days.`,
+      400,
+    );
+  }
+
+  return days;
+};
+
+/**
+ * Folder uploads keep their original relative path for display. Storage keys
+ * stay random, so this is metadata only and never used to build an R2 key.
+ */
+const cleanRelativePath = (value) => {
+  if (typeof value !== "string") return null;
+
+  const segments = value
+    .replace(/\\/g, "/")
+    .replace(/[\u0000-\u001f\u007f]/g, "")
+    .split("/")
+    .map((segment) => segment.trim())
+    .filter(Boolean);
+
+  if (segments.length < 2) return null;
+  if (segments.some((segment) => segment === "." || segment === "..")) {
+    return null;
+  }
+
+  return segments.join("/").slice(0, MAX_RELATIVE_PATH_LENGTH);
+};
 
 const getFileType = (extension, mimetype) => {
   if (DESIGN_EXTENSIONS.has(extension)) return "design";
@@ -116,7 +157,8 @@ const expectedPartCount = (fileSize) =>
   Math.max(1, Math.ceil(Number(fileSize) / R2_PART_SIZE_BYTES));
 
 export const initiateUpload = catchAsync(async (req, res) => {
-  const { fileName, fileSize, mimeType } = req.body ?? {};
+  const { fileName, fileSize, mimeType, retentionDays, relativePath } =
+    req.body ?? {};
 
   const size = Number(fileSize);
 
@@ -131,10 +173,12 @@ export const initiateUpload = catchAsync(async (req, res) => {
     );
   }
 
+  const ttlDays = parseRetentionDays(retentionDays);
   const originalName = cleanFileName(fileName);
   const extension = getSafeExtension(originalName);
   const normalizedMimeType = cleanMimeType(mimeType, extension);
   const fileType = getFileType(extension, normalizedMimeType);
+  const folderPath = cleanRelativePath(relativePath);
   const client = getR2Client();
   const bucket = getR2Bucket();
   const key = `${R2_PREFIX}/${crypto.randomUUID()}${extension}`;
@@ -169,6 +213,8 @@ export const initiateUpload = catchAsync(async (req, res) => {
         mimeType: normalizedMimeType,
         fileSize: BigInt(size),
         deleteCode,
+        retentionDays: ttlDays,
+        relativePath: folderPath,
         ownerHash,
         expiresAt: new Date(Date.now() + PENDING_UPLOAD_TTL_MS),
       },
@@ -203,6 +249,7 @@ export const initiateUpload = catchAsync(async (req, res) => {
         partSize: R2_PART_SIZE_BYTES,
         partCount,
         partUrls,
+        retentionDays: ttlDays,
       },
     });
   } catch (error) {
@@ -295,12 +342,16 @@ export const completeUpload = catchAsync(async (req, res) => {
     throw storageError("upload completion", error);
   }
 
+  const retentionDays = ALLOWED_RETENTION_DAYS.includes(file.retentionDays)
+    ? file.retentionDays
+    : FILE_TTL_DAYS;
+
   const updated = await prisma.file.update({
     where: { id: file.id },
     data: {
       status: "ready",
       uploadId: null,
-      expiresAt: new Date(Date.now() + FILE_TTL_DAYS * 24 * 60 * 60 * 1000),
+      expiresAt: new Date(Date.now() + retentionDays * 24 * 60 * 60 * 1000),
     },
   });
 

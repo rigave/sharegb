@@ -10,7 +10,10 @@ process.on("uncaughtException", (err) => {
 import app from "./app.js";
 import connectDB, { disconnectDB } from "./config/db.js";
 import { startCleanupJob } from "./services/cleanupExpiredFiles.js";
-import { FILE_TTL_DAYS, MAX_FILE_SIZE_GB } from "./config/constants.js";
+import {
+  ALLOWED_RETENTION_DAYS,
+  MAX_FILE_SIZE_GB,
+} from "./config/constants.js";
 import { isR2Configured } from "./config/r2.js";
 
 const PORT = process.env.PORT || 5000;
@@ -21,7 +24,7 @@ startCleanupJob();
 const server = app.listen(PORT, () => {
   console.log(`Server running on http://localhost:${PORT}`);
   console.log(
-    `Share links expire after ${FILE_TTL_DAYS} days (cleanup runs hourly), max file size ${MAX_FILE_SIZE_GB} GB`,
+    `Share links auto-delete after ${ALLOWED_RETENTION_DAYS.slice(0, -1).join(", ")}, or ${ALLOWED_RETENTION_DAYS.at(-1)} days (cleanup runs hourly), max file size ${MAX_FILE_SIZE_GB} GB`,
   );
   console.log(
     isR2Configured()

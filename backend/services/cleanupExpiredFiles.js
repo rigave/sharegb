@@ -48,7 +48,7 @@ const abortR2Upload = async (key, uploadId) => {
 
 /**
  * Runs hourly:
- *  - ready files past their 7-day expiry: delete the R2 object, then the DB row
+ *  - ready files past their retention expiry (3, 5, or 7 days): delete the R2 object, then the DB row
  *  - abandoned pending multipart uploads: abort the upload, then delete the DB row
  */
 export const deleteExpiredFiles = async () => {

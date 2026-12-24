@@ -1,17 +1,21 @@
 # ShareGB
 
-Upload a large file (up to **3 GB**) and share it with **email** or a **share link**. Files are stored on **Cloudflare R2** and are deleted automatically **7 days** after the upload completes. The dashboard is **private to each browser** without requiring an account.
+Upload a large file (up to **3 GB**) — or several files, or an entire folder — and share it with **email** or a **share link**. Files are stored on **Cloudflare R2** and are deleted automatically after **3, 5, or 7 days** (your choice per upload, default 7). The dashboard is **private to each browser** without requiring an account.
 
 ## Features
 
-- **Any file type** (design files, video, archives, documents, etc.) up to **3 GB**
+- **Any file type** (design files, video, archives, documents, etc.) up to **3 GB** per file
+- **Single, multiple, or folder uploads**: choose one file, several files at once, or a whole folder (drag & drop supports folders too). Folder uploads keep their relative path for display (for example `ProjectFolder/sub/report.pdf`); storage keys stay random. Up to 100 files per batch.
+- **Flexible auto-delete: 3, 5, or 7 days**: pick the retention period before uploading (default 7 days). The expiry timer starts when each upload completes.
+- **Upload queue with Cancel and Retry**: files upload one at a time with progress for each file and for the batch. Cancel any queued or in-flight file, **Cancel all**, or **Retry** failed/cancelled files individually or with **Retry failed**. Cancelling an in-flight upload aborts the browser request and calls the backend abort endpoint, which aborts the R2 multipart upload and removes the pending database row. Transient part failures are retried automatically, with a manual Retry available afterwards.
 - **Share by email**: send the download link to up to 5 recipients from the app (via Resend), or open your own email app with a ready-made message
-- **Share by link**: copy the file's ShareGB link and send it anywhere
-- **Direct browser -> Cloudflare R2 multipart uploads** (64 MB parts, 6 parallel parts with automatic retries). Large files never pass through the Node server, and upload progress is shown in the UI.
+- **Share by link**: copy the file's ShareGB link and send it anywhere. Uploading several files at once shows a selectable list so you can share, email, or download each one.
+- **Direct browser -> Cloudflare R2 multipart uploads** (64 MB parts, parallel part uploads with automatic retries and AbortController cancellation). Large files never pass through the Node server, and upload progress is shown in the UI.
 - **Private per-browser dashboard**: a random owner token is stored in `localStorage` and sent as `X-Owner-Token`; the API stores only its SHA-256 hash on each file and lists only that browser's uploads. No account or Google login is required. Clearing site data or switching browsers hides that dashboard list (share links keep working).
 - **Presigned R2 downloads** with the original file name and MIME type
-- **Automatic 7-day expiry**: an hourly cleanup job deletes expired R2 objects and PostgreSQL rows. Abandoned multipart uploads are aborted after 12 hours.
+- **Automatic expiry cleanup**: an hourly cleanup job deletes expired R2 objects and PostgreSQL rows. Abandoned/pending multipart uploads are aborted after 12 hours.
 - **4-digit delete code** to remove a file before it expires (the browser owner token is also required for owned files)
+- **Mobile-friendly UI**: responsive header with a mobile navigation menu, stacked file cards on small screens, touch-sized controls, scrollable modals, and scrollable/flexible upload queue rows.
 - UI themed with the ShareGB brand palette (`#FFE04B`, `#F7F4FC`, `#33312F`, `#9B7DF0`, `#665CEB`), plus the MG World parent-brand logo and favicon
 
 ## Architecture
@@ -30,8 +34,8 @@ Dashboard ownership is anonymous: `frontend/src/utils/ownerToken.js` generates a
 
 Prisma manages the PostgreSQL schema and migrations:
 
-- `backend/prisma/schema.prisma` defines the `files` table.
-- `backend/prisma/migrations/` contains the committed SQL migrations.
+- `backend/prisma/schema.prisma` defines the `files` table, including `retentionDays` (`retention_days`, default 7) and `relativePath` (`relative_path`, optional folder display path).
+- `backend/prisma/migrations/` contains the committed SQL migrations (including `20261224000000_add_retention_and_relative_path`).
 - `backend/prisma7.config.ts` loads the datasource URL for Prisma CLI commands.
 - `backend/config/prisma.js` creates the Prisma Client using the `@prisma/adapter-pg` driver adapter and `DATABASE_URL`.
 
@@ -293,7 +297,7 @@ Without this, the page loads and the upload starts, but parts fail with a CORS/n
 
 The backend deletes expired files at startup and hourly, but free Render services sleep after inactivity. Add an R2 lifecycle rule on the bucket to:
 
-- delete objects after **7 days** (or 8 days if you regularly upload very slowly, since the app's 7 days start when the upload completes)
+- delete objects after **7 days** (the longest retention option, or 8 days if you regularly upload very slowly, since the app's expiry starts when the upload completes). Files set to 3 or 5 days are removed earlier by the backend cleanup job; the R2 rule is only a safety net.
 - abort incomplete multipart uploads after **1 day**
 
 This guarantees storage is cleaned up even while the backend instance is asleep.
@@ -302,6 +306,9 @@ This guarantees storage is cleaned up even while the backend instance is asleep.
 
 1. Open the Vercel URL; the ShareGB page loads with no console errors.
 2. Upload a small file (a few MB). You should see upload progress, then a "Your file is ready to share" panel with the share link, an email form, and a 4-digit delete code.
+   - Also try **Files** -> multiple file selection, and **Folder** -> a small folder. Choose **3**, **5**, or **7 days** and confirm new files show the matching expiry.
+   - Use the upload queue to **Cancel** a file while it is uploading, then **Retry** it (or **Cancel upload** and **Retry failed**). Confirm cancelled/failed files disappear from the dashboard and retried files complete.
+   - Resize the browser to mobile width (320–430 px): the menu button, upload card, queue rows, file cards, and modals should fit without horizontal scrolling.
 3. Send the file by email (if `RESEND_API_KEY` is configured) or click **Open email app** and confirm the message contains the `/share/<id>` link.
 4. Copy the share link, open it in an incognito window, and download the file. The downloaded file name, size, and type should match.
 5. Refresh a `/share/<id>` page directly; Vercel should serve the app instead of a 404.
@@ -329,7 +336,7 @@ This guarantees storage is cleaned up even while the backend instance is asleep.
 | Share links point to the wrong domain | `VITE_APP_URL` is stale | Update it to the final Vercel/custom domain and redeploy, or unset it |
 | Refreshing `/share/<id>` gives 404 | SPA rewrite missing | Keep `frontend/vercel.json` and Root Directory `frontend`; redeploy without overriding rewrites |
 | First request after inactivity is slow | Render free instance spun down | Wait for the instance to wake (can take up to a minute); use a paid instance or a keep-alive ping if needed |
-| Shared file disappeared before 7 days | Upload began hours before completion and R2 lifecycle deleted it 7 days after object creation | Use 8 days for the optional lifecycle rule if you regularly upload very slowly; the app's own expiry is 7 days after completion |
+| Shared file disappeared earlier than expected | Upload began hours before completion and the R2 lifecycle rule deleted the object 7 days after object creation (or the file's own 3/5/7-day retention elapsed) | Check the file's selected retention period; use 8 days for the optional R2 lifecycle rule if you regularly upload very slowly. The app's own expiry is 3, 5, or 7 days after completion |
 
 ## Environment variables reference
 
@@ -363,9 +370,9 @@ Frontend (Vercel, build-time):
 | Method | Endpoint | Purpose |
 | --- | --- | --- |
 | `GET` | `/api/health` | Render health check |
-| `POST` | `/api/files/upload/initiate` | Validate size/type, start an R2 multipart upload, return presigned part URLs |
-| `POST` | `/api/files/upload/complete` | Verify uploaded parts and mark the file live for 7 days |
-| `POST` | `/api/files/upload/abort` | Abort an in-progress upload |
+| `POST` | `/api/files/upload/initiate` | Validate size/type/retention, start an R2 multipart upload, return presigned part URLs. Body: `{ fileName, fileSize, mimeType, retentionDays?, relativePath? }` (`retentionDays` must be `3`, `5`, or `7`; defaults to `7`) |
+| `POST` | `/api/files/upload/complete` | Verify uploaded parts, mark the file live and set `expiresAt` from its `retentionDays` |
+| `POST` | `/api/files/upload/abort` | Abort an in-progress multipart upload in R2 and delete the pending row |
 | `GET` | `/api/files` | List active files |
 | `GET` | `/api/files/:id` | Get one active file |
 | `POST` | `/api/files/:id/email` | Email the share link to recipients (`{ to, message }`) via Resend |
@@ -373,7 +380,7 @@ Frontend (Vercel, build-time):
 | `DELETE` | `/api/files/:id` | Delete a file from R2 and PostgreSQL using its 4-digit code |
 | `GET` | `/api/share/:id` | Resolve a public `/share/:id` page to a file |
 
-API responses keep the existing frontend contract: each file is returned with `_id` and a numeric `fileSize`, so consumers can keep using the same field names.
+API responses keep the existing frontend contract: each file is returned with `_id` and a numeric `fileSize`, so consumers can keep using the same field names. File objects also include `retentionDays` (3, 5, or 7) and `relativePath` (sanitised display-only folder path; path traversal segments such as `..` are discarded, and storage keys are always random).
 
 ## GitHub setup
 

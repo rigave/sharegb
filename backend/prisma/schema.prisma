@@ -16,6 +16,10 @@ model File {
   mimeType   String   @default("application/octet-stream") @map("mime_type")
   fileSize   BigInt   @map("file_size")
   deleteCode String   @map("delete_code")
+  // Number of days (3, 5, or 7) before the ready file is auto-deleted.
+  retentionDays Int   @default(7) @map("retention_days")
+  // Original folder path when uploaded as part of a folder (e.g. "Photos/trip/a.jpg").
+  relativePath String? @map("relative_path")
   // SHA-256 hash of the browser's private owner token. Keeps each browser's
   // dashboard private without requiring an account.
   ownerHash  String?  @map("owner_hash")

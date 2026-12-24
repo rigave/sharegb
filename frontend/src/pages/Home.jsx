@@ -8,9 +8,11 @@ import {
   Hourglass,
   Link2,
   Mail,
+  Menu,
   Share2,
   ShieldCheck,
   Upload,
+  X,
 } from "lucide-react";
 import BrandLogo from "../components/BrandLogo";
 import ShareWidget from "../components/ShareWidget";
@@ -21,13 +23,13 @@ import ShareResult from "../components/ShareResult";
 import useFiles from "../hooks/useFiles";
 import formatFileSize from "../utils/formatFileSize";
 import { getDaysLeft } from "../utils/fileMeta";
-import { FILE_TTL_DAYS, MAX_FILE_SIZE_LABEL } from "../config";
+import { MAX_FILE_SIZE_LABEL, RETENTION_DAYS_LABEL } from "../config";
 
 const FEATURE_MENU = [
   {
-    icon: Upload,
-    title: "Any file type",
-    text: "PSD, video, ZIP, CAD or documents — up to 3 GB with no format rules.",
+    icon: FolderOpen,
+    title: "Files or folders",
+    text: "Pick several files at once or upload a whole folder — any file type, up to 3 GB each.",
     href: "#share",
     linkLabel: "Start an upload",
   },
@@ -47,8 +49,8 @@ const FEATURE_MENU = [
   },
   {
     icon: Clock,
-    title: "7-day auto-delete",
-    text: "Files are removed from storage and our database automatically.",
+    title: "Auto-delete in 3–7 days",
+    text: "Choose 3, 5, or 7 days — files are removed from storage and our database automatically.",
     href: "#how-it-works",
     linkLabel: "See how it works",
   },
@@ -57,40 +59,55 @@ const FEATURE_MENU = [
 const STEPS = [
   {
     icon: Upload,
-    title: "Upload your file",
-    text: "Drop any file up to 3 GB. It uploads straight from your browser to secure storage.",
+    title: "Upload files or a folder",
+    text: "Add one file, multiple files, or an entire folder — up to 3 GB each. Cancel or retry any upload.",
   },
   {
     icon: Mail,
     title: "Send by email or link",
-    text: "Enter recipient emails or copy your ShareGB link, then share it with anyone.",
+    text: "Enter recipient emails or copy your ShareGB links, then share them with anyone.",
   },
   {
     icon: Clock,
-    title: `Deleted after ${FILE_TTL_DAYS} days`,
-    text: "The file and its link are removed from storage and our database automatically.",
+    title: `Deleted after ${RETENTION_DAYS_LABEL}`,
+    text: "Pick 3, 5, or 7 days — the file and its link are removed automatically.",
   },
+];
+
+const MOBILE_LINKS = [
+  { label: "How it works", href: "#how-it-works" },
+  { label: "My files", href: "#dashboard" },
+  { label: "Storage", href: "#storage" },
 ];
 
 const Home = () => {
   const {
     files,
-    uploadFile,
+    uploadFiles,
     deleteItem,
     loading,
     uploading,
     progress,
+    jobs,
+    currentJob,
     lastCreated,
     clearLastCreated,
     success,
     error,
+    cancelJob,
+    cancelAll,
+    retryJob,
+    retryFailed,
+    clearFinished,
   } = useFiles();
 
   const [featuresOpen, setFeaturesOpen] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
   const [selected, setSelected] = useState(null);
   const [emailFile, setEmailFile] = useState(null);
   const navRef = useRef(null);
+  const headerRef = useRef(null);
 
   useEffect(() => {
     if (!featuresOpen) return;
@@ -111,6 +128,35 @@ const Home = () => {
     };
   }, [featuresOpen]);
 
+  useEffect(() => {
+    if (!mobileOpen) return;
+
+    const handlePointerDown = (event) => {
+      if (!headerRef.current?.contains(event.target)) setMobileOpen(false);
+    };
+    const handleKeyDown = (event) => {
+      if (event.key === "Escape") setMobileOpen(false);
+    };
+
+    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [mobileOpen]);
+
+  useEffect(() => {
+    const query = window.matchMedia("(min-width: 1024px)");
+    const handleChange = (event) => {
+      if (event.matches) setMobileOpen(false);
+    };
+
+    query.addEventListener("change", handleChange);
+    return () => query.removeEventListener("change", handleChange);
+  }, []);
+
   const openModal = (fileId) => {
     setSelected(fileId);
     setIsOpen(true);
@@ -130,9 +176,9 @@ const Home = () => {
   ).length;
 
   return (
-    <div className="app-shell-bg relative min-h-screen overflow-x-hidden text-brand-ink">
-      <header className="relative z-30">
-        <div className="relative mx-auto flex max-w-7xl items-center justify-between gap-4 px-5 py-5 sm:px-8">
+    <div className="app-shell-bg relative min-h-screen min-h-dvh overflow-x-hidden text-brand-ink">
+      <header ref={headerRef} className="relative z-30">
+        <div className="relative mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-4 sm:px-8 sm:py-5">
           <BrandLogo />
 
           <nav
@@ -210,7 +256,7 @@ const Home = () => {
             )}
           </nav>
 
-          <div className="flex items-center gap-2 sm:gap-4">
+          <div className="flex items-center gap-2 sm:gap-3">
             <a
               href="#dashboard"
               className="hidden text-sm font-bold text-brand-ink/80 transition hover:text-brand-violet sm:inline-flex">
@@ -218,22 +264,60 @@ const Home = () => {
             </a>
             <a
               href="#share"
-              className="inline-flex items-center gap-2 rounded-xl bg-brand-ink px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-brand-violet sm:px-5">
+              className="inline-flex items-center gap-1.5 rounded-xl bg-brand-ink px-3.5 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-brand-violet sm:gap-2 sm:px-5 sm:text-sm">
               Start sharing
             </a>
+            <button
+              type="button"
+              onClick={() => setMobileOpen((open) => !open)}
+              aria-expanded={mobileOpen}
+              aria-controls="mobile-nav"
+              aria-label={mobileOpen ? "Close navigation menu" : "Open navigation menu"}
+              className="inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl border border-brand-ink/10 bg-white/80 text-brand-ink transition hover:bg-white lg:hidden">
+              {mobileOpen ? (
+                <X className="h-5 w-5" />
+              ) : (
+                <Menu className="h-5 w-5" />
+              )}
+            </button>
           </div>
         </div>
+
+        {mobileOpen && (
+          <nav
+            id="mobile-nav"
+            aria-label="Mobile navigation"
+            className="absolute inset-x-3 top-full z-40 rounded-2xl border border-brand-ink/10 bg-white p-2 shadow-[0_34px_80px_-32px_rgba(51,49,47,0.5)] lg:hidden">
+            {MOBILE_LINKS.map((link) => (
+              <a
+                key={link.href}
+                href={link.href}
+                onClick={() => setMobileOpen(false)}
+                className="flex items-center justify-between rounded-xl px-4 py-3 text-sm font-bold text-brand-ink transition hover:bg-brand-mist">
+                {link.label}
+                <ArrowRight className="h-4 w-4 text-brand-ink/35" />
+              </a>
+            ))}
+            <a
+              href="#share"
+              onClick={() => setMobileOpen(false)}
+              className="mt-1 flex items-center justify-center gap-2 rounded-xl bg-brand-violet px-4 py-3 text-sm font-bold text-white transition hover:bg-brand-violet-dark">
+              <Upload className="h-4 w-4" />
+              Upload files or a folder
+            </a>
+          </nav>
+        )}
       </header>
 
-      <main className="relative mx-auto max-w-7xl px-5 pb-10 sm:px-8">
-        <section className="grid gap-7 pt-3 pb-2 lg:grid-cols-12 lg:items-stretch lg:gap-9 lg:pt-6">
-          <div className="order-2 flex flex-col lg:order-1 lg:col-span-7 lg:justify-end lg:pb-14">
+      <main className="relative mx-auto max-w-7xl px-4 pb-10 sm:px-8">
+        <section className="grid grid-cols-1 gap-7 pt-3 pb-2 lg:grid-cols-12 lg:items-stretch lg:gap-9 lg:pt-6">
+          <div className="order-2 flex min-w-0 flex-col lg:order-1 lg:col-span-7 lg:justify-end lg:pb-14">
             {lastCreated && (
               <ShareResult share={lastCreated} onDismiss={clearLastCreated} />
             )}
 
             <div
-              className={`relative overflow-hidden rounded-2xl bg-brand-ink px-7 py-8 text-white shadow-[0_34px_70px_-38px_rgba(51,49,47,0.85)] sm:px-10 sm:py-10 ${
+              className={`relative overflow-hidden rounded-2xl bg-brand-ink px-6 py-7 text-white shadow-[0_34px_70px_-38px_rgba(51,49,47,0.85)] sm:px-10 sm:py-10 ${
                 lastCreated ? "mt-5" : ""
               }`}>
               <div
@@ -250,16 +334,17 @@ const Home = () => {
               />
 
               <div className="relative">
-                <h1 className="max-w-xl text-3xl leading-[1.1] font-extrabold tracking-tight sm:text-4xl lg:text-[2.9rem]">
-                  Files ready, set, <span className="text-brand-yellow">share.</span>
+                <h1 className="max-w-xl text-[1.9rem] leading-[1.1] font-extrabold tracking-tight sm:text-4xl lg:text-[2.9rem]">
+                  Files ready, set,{" "}
+                  <span className="text-brand-yellow">share.</span>
                 </h1>
 
-                <div className="mt-14 flex items-end justify-between gap-6 sm:mt-20">
+                <div className="mt-10 flex items-end justify-between gap-4 sm:mt-20 sm:gap-6">
                   <p className="max-w-md text-sm leading-relaxed text-white/70 sm:text-base">
-                    Skip the sign-up. Upload any file up to{" "}
-                    {MAX_FILE_SIZE_LABEL}, then send it by email or share a
-                    link. Stored securely and deleted automatically after{" "}
-                    {FILE_TTL_DAYS} days.
+                    Skip the sign-up. Upload files or a whole folder — up to{" "}
+                    {MAX_FILE_SIZE_LABEL} each — then send them by email or
+                    share a link. Stored securely and deleted automatically
+                    after {RETENTION_DAYS_LABEL}.
                   </p>
                   <a
                     href="#share"
@@ -272,14 +357,21 @@ const Home = () => {
             </div>
           </div>
 
-          <div id="share" className="order-1 scroll-mt-24 lg:order-2 lg:col-span-5">
+          <div id="share" className="order-1 min-w-0 scroll-mt-24 lg:order-2 lg:col-span-5">
             <ShareWidget
               activeCount={files.length}
               uploading={uploading}
               progress={progress}
               success={success}
               error={error}
-              onUpload={uploadFile}
+              onUpload={uploadFiles}
+              jobs={jobs}
+              currentJob={currentJob}
+              onCancelJob={cancelJob}
+              onCancelAll={cancelAll}
+              onRetryJob={retryJob}
+              onRetryFailed={retryFailed}
+              onClearFinished={clearFinished}
             />
           </div>
         </section>
@@ -289,11 +381,11 @@ const Home = () => {
             {STEPS.map((step, index) => (
               <div
                 key={step.title}
-                className="flex items-start gap-3.5 rounded-xl px-2 py-2">
+                className="flex items-start gap-3.5 rounded-xl px-1 py-2 sm:px-2">
                 <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-brand-yellow/60 text-brand-ink">
                   <step.icon className="h-5 w-5" />
                 </span>
-                <div>
+                <div className="min-w-0">
                   <p className="text-[10px] font-extrabold tracking-[0.16em] text-brand-violet uppercase">
                     Step 0{index + 1}
                   </p>
@@ -312,11 +404,11 @@ const Home = () => {
         <section
           id="storage"
           className="mt-10 grid scroll-mt-24 gap-3 sm:grid-cols-3">
-          <div className="flex items-center gap-4 rounded-2xl border border-brand-ink/5 bg-white p-5 shadow-[0_20px_50px_-42px_rgba(51,49,47,0.5)]">
+          <div className="flex items-center gap-4 rounded-2xl border border-brand-ink/5 bg-white p-4 shadow-[0_20px_50px_-42px_rgba(51,49,47,0.5)] sm:p-5">
             <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-brand-yellow text-brand-ink">
               <Share2 className="h-5 w-5" />
             </span>
-            <div>
+            <div className="min-w-0">
               <p className="text-[11px] font-bold tracking-wider text-brand-ink/45 uppercase">
                 Active files
               </p>
@@ -324,16 +416,18 @@ const Home = () => {
                 {files.length}
               </p>
               <p className="text-xs text-brand-ink/45">
-                {files.length === 1 ? "file ready to share" : "files ready to share"}
+                {files.length === 1
+                  ? "file ready to share"
+                  : "files ready to share"}
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-4 rounded-2xl border border-brand-ink/5 bg-white p-5 shadow-[0_20px_50px_-42px_rgba(51,49,47,0.5)]">
+          <div className="flex items-center gap-4 rounded-2xl border border-brand-ink/5 bg-white p-4 shadow-[0_20px_50px_-42px_rgba(51,49,47,0.5)] sm:p-5">
             <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-brand-lavender/25 text-brand-violet-dark">
               <HardDrive className="h-5 w-5" />
             </span>
-            <div>
+            <div className="min-w-0">
               <p className="text-[11px] font-bold tracking-wider text-brand-ink/45 uppercase">
                 Storage used
               </p>
@@ -344,11 +438,11 @@ const Home = () => {
             </div>
           </div>
 
-          <div className="flex items-center gap-4 rounded-2xl border border-brand-ink/5 bg-white p-5 shadow-[0_20px_50px_-42px_rgba(51,49,47,0.5)]">
+          <div className="flex items-center gap-4 rounded-2xl border border-brand-ink/5 bg-white p-4 shadow-[0_20px_50px_-42px_rgba(51,49,47,0.5)] sm:p-5">
             <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-brand-violet/10 text-brand-violet-dark">
               <Hourglass className="h-5 w-5" />
             </span>
-            <div>
+            <div className="min-w-0">
               <p className="text-[11px] font-bold tracking-wider text-brand-ink/45 uppercase">
                 Expiring soon
               </p>
@@ -399,18 +493,18 @@ const Home = () => {
                   Nothing shared yet
                 </p>
                 <p className="mt-1 max-w-sm text-sm text-brand-ink/55">
-                  Upload a file in the card above, then send it by email or copy
-                  your ShareGB link.
+                  Upload files or a folder in the card above, then send them by
+                  email or copy your ShareGB links.
                 </p>
               </div>
             ) : (
               <>
-                <div className="hidden grid-cols-12 items-center gap-3 border-b border-brand-ink/10 bg-brand-mist/70 px-4 py-3 text-[11px] font-extrabold tracking-wider text-brand-ink/45 uppercase md:grid">
-                  <span className="col-span-5">Name</span>
+                <div className="hidden grid-cols-12 items-center gap-3 border-b border-brand-ink/10 bg-brand-mist/70 px-5 py-3 text-[11px] font-extrabold tracking-wider text-brand-ink/45 uppercase xl:grid">
+                  <span className="col-span-4">Name</span>
                   <span className="col-span-1">Size</span>
                   <span className="col-span-2">Uploaded</span>
                   <span className="col-span-2">Expires</span>
-                  <span className="col-span-2 text-right">Actions</span>
+                  <span className="col-span-3 text-right">Actions</span>
                 </div>
 
                 <div>
@@ -429,11 +523,11 @@ const Home = () => {
         </section>
 
         <footer className="mt-10 flex flex-col items-center gap-3 text-center">
-          <div className="inline-flex items-center gap-2 rounded-full border border-brand-ink/10 bg-white/70 px-4 py-2 text-xs font-semibold text-brand-ink/60">
+          <div className="inline-flex max-w-full flex-wrap items-center justify-center gap-2 rounded-full border border-brand-ink/10 bg-white/70 px-4 py-2 text-xs font-semibold text-brand-ink/60">
             <ShieldCheck className="h-3.5 w-3.5 text-brand-violet" />
             Private to this browser
             <span className="text-brand-ink/25">•</span>
-            Auto-deleted after {FILE_TTL_DAYS} days
+            Auto-deleted after {RETENTION_DAYS_LABEL}
           </div>
           <div className="flex items-center gap-2.5">
             <span className="text-[10px] font-bold tracking-[0.16em] text-brand-ink/35 uppercase">
